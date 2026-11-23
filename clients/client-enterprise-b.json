@@ -1,0 +1,44 @@
+{
+  "ClientConfiguration": {
+    "ClientId": "CL-002",
+    "ClientCode": "EMERALD-CORP",
+    "ClientName": "PT Emerald Digital Sejahtera",
+    "Edition": "Standard",
+    "EnvironmentLabel": "Client-B Preset",
+    "Database": {
+      "Provider": "PostgreSql",
+      "ConnectionString": "Host=localhost;Port=5432;Database=enterprise_base_emerald;Username=postgres;Password=postgres",
+      "AutoMigrateOnStartup": true,
+      "AutoSeedOnStartup": true
+    },
+    "InitialSuperAdmin": {
+      "Username": "admin.emerald",
+      "FullName": "Emerald Administrator",
+      "Email": "admin@emerald.co.id",
+      "Password": "EmeraldPassword123!"
+    },
+    "Branding": {
+      "AppName": "Emerald Workspace",
+      "AppTagline": "Integrated Business Platform",
+      "LogoText": "EMERALD",
+      "PrimaryColor": "#10B981",
+      "SecondaryColor": "#64748B",
+      "DefaultTheme": "light",
+      "Skin": "bordered",
+      "FooterCopyright": "© 2026 PT Emerald Digital Sejahtera."
+    },
+    "Modules": {
+      "UserManagement": true,
+      "RolePermissionManagement": true,
+      "MenuManagement": true,
+      "AuditTrail": false,
+      "SystemSettings": true
+    },
+    "FeatureFlags": {
+      "AllowSelfRegistration": false,
+      "EnableThemeCustomizer": false,
+      "EnableQuickSearch": true,
+      "StrictAuditLogging": false
+    }
+  }
+}

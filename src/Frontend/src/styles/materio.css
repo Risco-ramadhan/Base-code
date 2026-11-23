@@ -1,0 +1,101 @@
+:root {
+  --materio-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --materio-card-shadow: 0 4px 18px -4px rgba(46, 38, 61, 0.1);
+  --materio-card-shadow-dark: 0 4px 18px -4px rgba(15, 11, 29, 0.45);
+}
+
+html,
+body,
+.v-application {
+  font-family: var(--materio-font) !important;
+}
+
+.materio-card {
+  box-shadow: var(--materio-card-shadow) !important;
+  border-radius: 10px !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.v-theme--dark .materio-card {
+  box-shadow: var(--materio-card-shadow-dark) !important;
+}
+
+.materio-skin-bordered .materio-card {
+  box-shadow: none !important;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)) !important;
+}
+
+.materio-nav-drawer {
+  border-right: none !important;
+  box-shadow: 0 2px 14px rgba(46, 38, 61, 0.06);
+}
+
+.materio-nav-item {
+  border-radius: 0 50px 50px 0 !important;
+  margin-right: 16px !important;
+  margin-bottom: 4px !important;
+  min-height: 42px !important;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.materio-nav-item.v-list-item--active {
+  background: linear-gradient(
+    72.47deg,
+    rgb(var(--v-theme-primary)) 22.16%,
+    rgba(var(--v-theme-primary), 0.72) 76.47%
+  ) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px -2px rgba(var(--v-theme-primary), 0.42);
+}
+
+.materio-nav-item.v-list-item--active .v-list-item__overlay {
+  opacity: 0 !important;
+}
+
+.materio-nav-section {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.55;
+  padding: 16px 20px 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.materio-nav-section::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(var(--v-border-color), 0.12);
+}
+
+.materio-topbar {
+  backdrop-filter: blur(10px);
+  background: rgba(var(--v-theme-surface), 0.88) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--materio-card-shadow) !important;
+}
+
+.materio-customizer-fab {
+  position: fixed !important;
+  right: 0;
+  top: 42%;
+  z-index: 1005;
+  border-radius: 10px 0 0 10px !important;
+  box-shadow: 0 6px 16px rgba(var(--v-theme-primary), 0.45) !important;
+}
+
+.materio-json-pre {
+  font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+  border: 1px solid rgba(var(--v-border-color), 0.12);
+  border-radius: 8px;
+  padding: 12px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
