@@ -43,3 +43,7 @@ npm install
 npm run dev
 ```
 Open `http://localhost:5173`. Default seeded SuperAdmin: `admin@materio.local` / `AdminPassword123!`.
+
+## Documentation
+- **[Developer Guide (Markdown)](docs/DEVELOPER_GUIDE.md)** | **[PDF](docs/DEVELOPER_GUIDE.pdf)** — Arsitektur Clean Architecture + CQRS-lite, struktur folder HRIS Fase 1–5, migrasi SQL Server, aturan EF Core, Approval Engine, kalkulator PPh 21 TER / BPJS, serta daftar endpoint REST API.
+- **[User Guide (Markdown)](docs/USER_GUIDE.md)** | **[PDF](docs/USER_GUIDE.pdf)** — Panduan operasional pengguna untuk HR Admin, Finance/Payroll, Manager/Approver, dan Staff (ESS).
