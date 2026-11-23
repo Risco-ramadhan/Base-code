@@ -1,4 +1,6 @@
 using EnterpriseBase.Domain.Entities;
+using EnterpriseBase.Domain.Entities.Hris;
+using EnterpriseBase.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -22,6 +24,101 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ApprovalActionLog> ApprovalActionLogs => Set<ApprovalActionLog>();
     public DbSet<PurchaseRequest> PurchaseRequests => Set<PurchaseRequest>();
 
+    // HRIS Phase 1 — References, Multi-Company Org, Job/Position, Employee 360 & Movements
+    public DbSet<HrisCountry> HrisCountries => Set<HrisCountry>();
+    public DbSet<HrisProvince> HrisProvinces => Set<HrisProvince>();
+    public DbSet<HrisCity> HrisCities => Set<HrisCity>();
+    public DbSet<HrisCurrency> HrisCurrencies => Set<HrisCurrency>();
+    public DbSet<HrisLanguage> HrisLanguages => Set<HrisLanguage>();
+    public DbSet<HrisTimezone> HrisTimezones => Set<HrisTimezone>();
+    public DbSet<HrisReligion> HrisReligions => Set<HrisReligion>();
+    public DbSet<HrisAddressType> HrisAddressTypes => Set<HrisAddressType>();
+    public DbSet<HrisMaritalStatus> HrisMaritalStatuses => Set<HrisMaritalStatus>();
+    public DbSet<HrisEmploymentType> HrisEmploymentTypes => Set<HrisEmploymentType>();
+    public DbSet<HrisEmploymentStatus> HrisEmploymentStatuses => Set<HrisEmploymentStatus>();
+    public DbSet<HrisResignReason> HrisResignReasons => Set<HrisResignReason>();
+
+    public DbSet<HrisCompany> HrisCompanies => Set<HrisCompany>();
+    public DbSet<HrisLegalEntity> HrisLegalEntities => Set<HrisLegalEntity>();
+    public DbSet<HrisBusinessUnit> HrisBusinessUnits => Set<HrisBusinessUnit>();
+    public DbSet<HrisDivision> HrisDivisions => Set<HrisDivision>();
+    public DbSet<HrisDepartment> HrisDepartments => Set<HrisDepartment>();
+    public DbSet<HrisSection> HrisSections => Set<HrisSection>();
+    public DbSet<HrisProfitCenter> HrisProfitCenters => Set<HrisProfitCenter>();
+    public DbSet<HrisCostCenter> HrisCostCenters => Set<HrisCostCenter>();
+    public DbSet<HrisProject> HrisProjects => Set<HrisProject>();
+    public DbSet<HrisWorkLocation> HrisWorkLocations => Set<HrisWorkLocation>();
+
+    public DbSet<HrisJobFamily> HrisJobFamilies => Set<HrisJobFamily>();
+    public DbSet<HrisJobCategory> HrisJobCategories => Set<HrisJobCategory>();
+    public DbSet<HrisJobFunction> HrisJobFunctions => Set<HrisJobFunction>();
+    public DbSet<HrisJob> HrisJobs => Set<HrisJob>();
+    public DbSet<HrisGrade> HrisGrades => Set<HrisGrade>();
+    public DbSet<HrisGradeStep> HrisGradeSteps => Set<HrisGradeStep>();
+    public DbSet<HrisPosition> HrisPositions => Set<HrisPosition>();
+    public DbSet<HrisPositionHierarchy> HrisPositionHierarchies => Set<HrisPositionHierarchy>();
+
+    public DbSet<HrisEmployee> HrisEmployees => Set<HrisEmployee>();
+    public DbSet<HrisPersonalDetail> HrisPersonalDetails => Set<HrisPersonalDetail>();
+    public DbSet<HrisEmployeeContact> HrisEmployeeContacts => Set<HrisEmployeeContact>();
+    public DbSet<HrisEmployeeAddress> HrisEmployeeAddresses => Set<HrisEmployeeAddress>();
+    public DbSet<HrisEmployeeDependent> HrisEmployeeDependents => Set<HrisEmployeeDependent>();
+    public DbSet<HrisEmployeeEducation> HrisEmployeeEducations => Set<HrisEmployeeEducation>();
+    public DbSet<HrisEmployeeExperience> HrisEmployeeExperiences => Set<HrisEmployeeExperience>();
+    public DbSet<HrisEmployment> HrisEmployments => Set<HrisEmployment>();
+    public DbSet<HrisEmployeeMovement> HrisEmployeeMovements => Set<HrisEmployeeMovement>();
+
+    // HRIS Phase 2 — Time, Attendance, Overtime & Leave Management
+    public DbSet<HrisShift> HrisShifts => Set<HrisShift>();
+    public DbSet<HrisWorkPattern> HrisWorkPatterns => Set<HrisWorkPattern>();
+    public DbSet<HrisHolidayCalendar> HrisHolidayCalendars => Set<HrisHolidayCalendar>();
+    public DbSet<HrisHoliday> HrisHolidays => Set<HrisHoliday>();
+    public DbSet<HrisAttendanceDevice> HrisAttendanceDevices => Set<HrisAttendanceDevice>();
+    public DbSet<HrisEmployeeSchedule> HrisEmployeeSchedules => Set<HrisEmployeeSchedule>();
+    public DbSet<HrisAttendanceLog> HrisAttendanceLogs => Set<HrisAttendanceLog>();
+    public DbSet<HrisDailyAttendance> HrisDailyAttendances => Set<HrisDailyAttendance>();
+    public DbSet<HrisOvertimeRequest> HrisOvertimeRequests => Set<HrisOvertimeRequest>();
+    public DbSet<HrisAttendanceCorrection> HrisAttendanceCorrections => Set<HrisAttendanceCorrection>();
+    public DbSet<HrisLeaveType> HrisLeaveTypes => Set<HrisLeaveType>();
+    public DbSet<HrisLeavePolicy> HrisLeavePolicies => Set<HrisLeavePolicy>();
+    public DbSet<HrisLeaveBalance> HrisLeaveBalances => Set<HrisLeaveBalance>();
+    public DbSet<HrisLeaveLedger> HrisLeaveLedgers => Set<HrisLeaveLedger>();
+    public DbSet<HrisLeaveRequest> HrisLeaveRequests => Set<HrisLeaveRequest>();
+
+    // HRIS Phase 3 — Payroll Indonesia (PPh 21 TER, BPJS), Loans & Travel/Expenses
+    public DbSet<HrisBank> HrisBanks => Set<HrisBank>();
+    public DbSet<HrisEmployeeBankAccount> HrisEmployeeBankAccounts => Set<HrisEmployeeBankAccount>();
+    public DbSet<HrisSalaryComponent> HrisSalaryComponents => Set<HrisSalaryComponent>();
+    public DbSet<HrisEmployeeCompensation> HrisEmployeeCompensations => Set<HrisEmployeeCompensation>();
+    public DbSet<HrisBpjsConfig> HrisBpjsConfigs => Set<HrisBpjsConfig>();
+    public DbSet<HrisPayrollPeriod> HrisPayrollPeriods => Set<HrisPayrollPeriod>();
+    public DbSet<HrisPayrollRun> HrisPayrollRuns => Set<HrisPayrollRun>();
+    public DbSet<HrisPayrollSlip> HrisPayrollSlips => Set<HrisPayrollSlip>();
+    public DbSet<HrisPayrollDetail> HrisPayrollDetails => Set<HrisPayrollDetail>();
+    public DbSet<HrisEmployeeLoan> HrisEmployeeLoans => Set<HrisEmployeeLoan>();
+    public DbSet<HrisLoanInstallment> HrisLoanInstallments => Set<HrisLoanInstallment>();
+    public DbSet<HrisExpenseCategory> HrisExpenseCategories => Set<HrisExpenseCategory>();
+    public DbSet<HrisExpenseClaim> HrisExpenseClaims => Set<HrisExpenseClaim>();
+
+    // HRIS Phase 4 — Recruitment (ATS), Performance & KPI, Training (LMS) & Document Vault
+    public DbSet<HrisRecruitmentStage> HrisRecruitmentStages => Set<HrisRecruitmentStage>();
+    public DbSet<HrisJobVacancy> HrisJobVacancies => Set<HrisJobVacancy>();
+    public DbSet<HrisApplicant> HrisApplicants => Set<HrisApplicant>();
+    public DbSet<HrisAppraisalCycle> HrisAppraisalCycles => Set<HrisAppraisalCycle>();
+    public DbSet<HrisKpiTemplate> HrisKpiTemplates => Set<HrisKpiTemplate>();
+    public DbSet<HrisPerformanceAppraisal> HrisPerformanceAppraisals => Set<HrisPerformanceAppraisal>();
+    public DbSet<HrisPerformanceKpiResult> HrisPerformanceKpiResults => Set<HrisPerformanceKpiResult>();
+    public DbSet<HrisTrainingCourse> HrisTrainingCourses => Set<HrisTrainingCourse>();
+    public DbSet<HrisTrainingSession> HrisTrainingSessions => Set<HrisTrainingSession>();
+    public DbSet<HrisTrainingEnrollment> HrisTrainingEnrollments => Set<HrisTrainingEnrollment>();
+    public DbSet<HrisDocumentType> HrisDocumentTypes => Set<HrisDocumentType>();
+    public DbSet<HrisEmployeeDocument> HrisEmployeeDocuments => Set<HrisEmployeeDocument>();
+
+    // HRIS Phase 5 — Employee Benefits
+    public DbSet<HrisBenefitPlan> HrisBenefitPlans => Set<HrisBenefitPlan>();
+    public DbSet<HrisBenefitCoverage> HrisBenefitCoverages => Set<HrisBenefitCoverage>();
+    public DbSet<HrisBenefitEnrollment> HrisBenefitEnrollments => Set<HrisBenefitEnrollment>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -40,6 +137,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.ApplyConfiguration(new ApprovalInstanceStepConfiguration());
         modelBuilder.ApplyConfiguration(new ApprovalActionLogConfiguration());
         modelBuilder.ApplyConfiguration(new PurchaseRequestConfiguration());
+
+        modelBuilder.ApplyHrisConfigurations();
+        modelBuilder.ApplyHrisTimeLeaveConfigurations();
+        modelBuilder.ApplyHrisPayrollConfigurations();
+        modelBuilder.ApplyHrisTalentConfigurations();
+        modelBuilder.ApplyHrisBenefitConfigurations();
     }
 }
 

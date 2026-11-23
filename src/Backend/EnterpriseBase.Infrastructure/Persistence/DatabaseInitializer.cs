@@ -42,6 +42,11 @@ public sealed class DatabaseInitializer(
             var roles = await SeedRolesAsync(menus, cancellationToken);
             await SeedInitialUsersAsync(config, roles, cancellationToken);
             await SeedDefaultApprovalRulesAndSamplesAsync(menus, roles, cancellationToken);
+            await dbContext.SeedHrisPhase1Async(roles, logger, cancellationToken);
+            await dbContext.SeedHrisPhase2TimeLeaveAsync(roles, logger, cancellationToken);
+            await dbContext.SeedHrisPhase3PayrollAsync(roles, logger, cancellationToken);
+            await dbContext.SeedHrisPhase4TalentAsync(roles, logger, cancellationToken);
+            await dbContext.SeedHrisPhase5AdvancedAsync(roles, logger, cancellationToken);
         }
     }
 

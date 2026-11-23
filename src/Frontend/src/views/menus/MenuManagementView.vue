@@ -54,6 +54,10 @@ const moduleOptions = [
   { title: 'MenuManagement', value: 'MenuManagement' },
   { title: 'ApprovalWorkflow', value: 'ApprovalWorkflow' },
   { title: 'PurchaseRequests', value: 'PurchaseRequests' },
+  { title: 'HrisCore', value: 'HrisCore' },
+  { title: 'HrisTimeLeave', value: 'HrisTimeLeave' },
+  { title: 'HrisPayroll', value: 'HrisPayroll' },
+  { title: 'HrisTalent', value: 'HrisTalent' },
   { title: 'AuditTrail', value: 'AuditTrail' },
   { title: 'SystemSettings', value: 'SystemSettings' },
 ]

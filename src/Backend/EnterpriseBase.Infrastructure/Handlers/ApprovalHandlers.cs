@@ -2,6 +2,7 @@ using EnterpriseBase.Application.Common.CQRS;
 using EnterpriseBase.Application.Common.Models;
 using EnterpriseBase.Application.Features.Approvals;
 using EnterpriseBase.Domain.Entities;
+using EnterpriseBase.Domain.Entities.Hris;
 using EnterpriseBase.Domain.Exceptions;
 using EnterpriseBase.Infrastructure.Persistence;
 using EnterpriseBase.Infrastructure.Services;
@@ -215,6 +216,17 @@ public sealed class ApprovalHandlers(
         ApprovableEntity<Guid>? targetEntity = instance.EntityName switch
         {
             nameof(PurchaseRequest) => await dbContext.PurchaseRequests.FirstOrDefaultAsync(p => p.Id == instance.EntityId, ct),
+            nameof(HrisEmployeeMovement) => await dbContext.HrisEmployeeMovements.FirstOrDefaultAsync(m => m.Id == instance.EntityId, ct),
+            nameof(HrisLeaveRequest) => await dbContext.HrisLeaveRequests.Include(l => l.LeaveType).FirstOrDefaultAsync(l => l.Id == instance.EntityId, ct),
+            nameof(HrisOvertimeRequest) => await dbContext.HrisOvertimeRequests.FirstOrDefaultAsync(o => o.Id == instance.EntityId, ct),
+            nameof(HrisAttendanceCorrection) => await dbContext.HrisAttendanceCorrections.FirstOrDefaultAsync(c => c.Id == instance.EntityId, ct),
+            nameof(HrisPayrollRun) => await dbContext.HrisPayrollRuns.Include(r => r.PayrollPeriod).Include(r => r.Slips).FirstOrDefaultAsync(r => r.Id == instance.EntityId, ct),
+            nameof(HrisEmployeeLoan) => await dbContext.HrisEmployeeLoans.FirstOrDefaultAsync(l => l.Id == instance.EntityId, ct),
+            nameof(HrisExpenseClaim) => await dbContext.HrisExpenseClaims.FirstOrDefaultAsync(e => e.Id == instance.EntityId, ct),
+            nameof(HrisJobVacancy) => await dbContext.HrisJobVacancies.FirstOrDefaultAsync(v => v.Id == instance.EntityId, ct),
+            nameof(HrisPerformanceAppraisal) => await dbContext.HrisPerformanceAppraisals.FirstOrDefaultAsync(p => p.Id == instance.EntityId, ct),
+            nameof(HrisTrainingEnrollment) => await dbContext.HrisTrainingEnrollments.FirstOrDefaultAsync(t => t.Id == instance.EntityId, ct),
+            nameof(HrisBenefitEnrollment) => await dbContext.HrisBenefitEnrollments.FirstOrDefaultAsync(b => b.Id == instance.EntityId, ct),
             _ => null
         };
 
@@ -222,10 +234,26 @@ public sealed class ApprovalHandlers(
         if (decision == "APPROVE")
         {
             await workflowService.ApproveAsync(instance, targetEntity, command.Comments, ct);
+            if (targetEntity is HrisEmployeeMovement approvedMovement && approvedMovement.ApprovalStatus == ApprovalStatus.Approved)
+                await HrisEmployeeHandlers.ApplyMovementToEmploymentAsync(dbContext, approvedMovement, ct);
+            else if (targetEntity is HrisLeaveRequest approvedLeave && approvedLeave.ApprovalStatus == ApprovalStatus.Approved)
+                await HrisTimeLeaveHandlers.CommitLeaveOnApproveAsync(dbContext, approvedLeave, instance.CompletedByName ?? "Approver", ct);
+            else if (targetEntity is HrisOvertimeRequest approvedOt && approvedOt.ApprovalStatus == ApprovalStatus.Approved)
+                await HrisTimeLeaveHandlers.ApplyOvertimeToAttendanceAsync(dbContext, approvedOt, ct);
+            else if (targetEntity is HrisAttendanceCorrection approvedCorr && approvedCorr.ApprovalStatus == ApprovalStatus.Approved)
+                await HrisTimeLeaveHandlers.ApplyCorrectionToAttendanceAsync(dbContext, approvedCorr, ct);
+            else if (targetEntity is HrisPayrollRun approvedRun && approvedRun.ApprovalStatus == ApprovalStatus.Approved)
+                await HrisPayrollHandlers.FinalizePayrollRunOnApproveAsync(dbContext, approvedRun, ct);
+            else if (targetEntity is HrisJobVacancy approvedVacancy && approvedVacancy.ApprovalStatus == ApprovalStatus.Approved)
+                approvedVacancy.VacancyStatus = "Open";
+            else if (targetEntity is HrisTrainingEnrollment approvedEnrollment && approvedEnrollment.ApprovalStatus == ApprovalStatus.Approved)
+                approvedEnrollment.AttendanceStatus = "Enrolled";
         }
         else if (decision == "REJECT")
         {
             await workflowService.RejectAsync(instance, targetEntity, command.Comments ?? string.Empty, ct);
+            if (targetEntity is HrisLeaveRequest rejectedLeave)
+                await HrisTimeLeaveHandlers.ReleaseLeaveOnRejectAsync(dbContext, rejectedLeave, instance.CompletedByName ?? "Approver", ct);
         }
         else
         {
