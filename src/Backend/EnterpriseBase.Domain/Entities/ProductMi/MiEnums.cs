@@ -133,3 +133,78 @@ public enum MiWatchlistSource
     Judol = 3,
     Internal = 4
 }
+
+// =========================================================================
+// Fase 2 — Unit Registry Core & APERD Enums
+// =========================================================================
+
+public enum MiUnitTransactionType
+{
+    Subscription = 0,
+    Redemption = 1,
+    SwitchingOut = 2,
+    SwitchingIn = 3,
+    UnitTransfer = 4
+}
+
+public enum MiUnitTransactionChannel
+{
+    Direct = 0,
+    APERD = 1,
+    RegularInstruction = 2
+}
+
+public enum MiUnitInputMode
+{
+    Amount = 0,
+    Unit = 1,
+    AllUnit = 2
+}
+
+public enum MiFeeType
+{
+    Percent = 0,
+    Amount = 1
+}
+
+public enum MiFeeCalculationType
+{
+    Include = 0,
+    Exclude = 1
+}
+
+public enum MiAperdStagingStatus
+{
+    Staged = 0,
+    Validated = 1,
+    Promoted = 2,
+    Failed = 3
+}
+
+public enum MiDistributionPolicyType
+{
+    Cash = 0,
+    ReinvestUnit = 1,
+    ThresholdCash = 2
+}
+
+public enum MiPostingStatus
+{
+    Draft = 0,
+    Posted = 1,
+    Revised = 2,
+    Voided = 3
+}
+
+public enum MiUnitReconcileSource
+{
+    IFUA = 0,
+    SA_APERD = 1
+}
+
+public enum MiReconcileMatchStatus
+{
+    Matched = 0,
+    Variance = 1,
+    Adjusted = 2
+}

@@ -290,3 +290,90 @@ export interface MiFundClientDetail extends MiFundClientListItem {
   riskAssessments: MiClientRiskAssessment[]
   amendments: MiClientAmendmentSnapshot[]
 }
+
+// =========================================================================
+// Fase 2 — Unit Registry Core & APERD Interfaces
+// =========================================================================
+export interface MiUnitTransaction {
+  id: string; entryDate: string; navDate: string; paymentDate?: string | null
+  transactionType: 'Subscription' | 'Redemption' | 'SwitchingOut' | 'SwitchingIn' | 'UnitTransfer'
+  transactionChannel: 'Direct' | 'APERD' | 'RegularInstruction'
+  fundId: string; fundCode: string; fundName: string; fundCashAccountId?: string | null
+  counterpartFundId?: string | null; counterpartFundCode?: string | null; linkedSwitchPairId?: string | null
+  fundClientId: string; clientCode: string; clientName: string; clientBankAccountId?: string | null; clientBankSummary?: string | null
+  agentId?: string | null; agentName?: string | null; currencyId: string; currencyCode: string
+  inputMode: 'Amount' | 'Unit' | 'AllUnit'; grossAmount: number; feeType: 'Percent' | 'Amount'; feeCalculationType: 'Include' | 'Exclude'
+  feePct: number; feeAmount: number; taxAmount: number; netAmount: number; totalCashAmount: number
+  navPerUnit: number; estimatedUnits: number; settledUnits: number
+  paymentMethod?: string | null; transferType?: string | null; sinvestReference?: string | null; description?: string | null
+  isHighRiskBreached: boolean; breachReason?: string | null
+  workflow: MiApprovableMeta
+}
+
+export interface MiAperdStagingRow {
+  id: string; batchId: string; valueDate: string; sellingAgentCode: string; saReferenceNo: string
+  fundCode: string; resolvedFundId?: string | null; clientSid?: string | null; ifuaNo?: string | null
+  resolvedFundClientId?: string | null; resolvedClientName?: string | null
+  transactionType: string; grossAmount: number; feeAmount: number; netAmount: number; unitAmount?: number | null
+  paymentStatus: string; processingStatus: 'Staged' | 'Validated' | 'Promoted' | 'Failed'
+  validationError?: string | null; promotedUnitTransactionId?: string | null
+}
+
+export interface MiAperdImportBatch {
+  id: string; batchNumber: string; valueDate: string; sellingAgentCode: string; fileName?: string | null
+  totalRows: number; validRows: number; promotedRows: number; failedRows: number; notes?: string | null; createdAt: string
+  rows: MiAperdStagingRow[]
+}
+
+export interface MiDistributedIncomeAllocation {
+  id: string; fundClientId: string; clientCode: string; clientName: string
+  eligibleUnits: number; grossIncomeAmount: number; taxAmount: number; netIncomeAmount: number
+  payoutMode: string; reinvestedUnits: number
+}
+
+export interface MiDistributedIncome {
+  id: string; fundId: string; fundCode: string; fundName: string
+  cumDate: string; exDate: string; paymentDate: string; distributionPolicyType: string
+  navDate: string; navPerUnit: number; totalCashAmount: number; incomePerUnit: number; cashThresholdAmount?: number | null
+  postingStatus: string; postedAt?: string | null; postedBy?: string | null; revisedAt?: string | null; revisedBy?: string | null
+  notes?: string | null; allocationCount: number; allocations: MiDistributedIncomeAllocation[]
+  workflow: MiApprovableMeta
+}
+
+export interface MiRegularInstructionProject {
+  id: string; projectCode: string; name: string; description?: string | null; workflow: MiApprovableMeta
+}
+
+export interface MiRegularInstruction {
+  id: string; fundClientId: string; clientCode: string; clientName: string; fundId: string; fundCode: string
+  fundCashAccountId?: string | null; cashAccountNo?: string | null; projectId?: string | null; projectName?: string | null
+  transactionType: string; startDate: string; expirationDate: string; debitDayOfMonth: number
+  grossAmount: number; feeType: string; feeValue: number; isActive: boolean; notes?: string | null; workflow: MiApprovableMeta
+}
+
+export interface MiUnitClientPosition {
+  id: string; positionDate: string; positionScope: 'Direct' | 'APERD'
+  fundId: string; fundCode: string; fundClientId: string; clientCode: string; clientName: string
+  openingUnits: number; subscriptionUnits: number; redemptionUnits: number
+  switchInUnits: number; switchOutUnits: number; dividendUnits: number; closingUnits: number
+  navPerUnit: number; marketValue: number; averageUnitCostNav: number; batchTag?: string | null
+}
+
+export interface MiUnitFeeSummary {
+  id: string; periodFrom: string; periodTo: string; positionDate: string
+  fundId: string; fundCode: string; fundClientId: string; clientCode: string; clientName: string
+  agentId?: string | null; agentName?: string | null; closingUnits: number; aumValue: number
+  managementFeePct: number; managementFeeAmount: number; sharingFeePct: number; sharingFeeAmount: number; batchTag?: string | null
+}
+
+export interface MiUnitReconcileItem {
+  id: string; fundId: string; fundCode: string; fundClientId: string; clientCode: string; clientName: string
+  externalAccountRef?: string | null; internalUnits: number; externalUnits: number; varianceUnits: number
+  matchStatus: 'Matched' | 'Variance' | 'Adjusted'; adjustmentRemarks?: string | null; adjustedAt?: string | null; adjustedBy?: string | null
+}
+
+export interface MiUnitReconcileBatch {
+  id: string; batchNumber: string; asOfDate: string; sourceType: 'IFUA' | 'SA_APERD'
+  totalItems: number; matchedCount: number; varianceCount: number; adjustedCount: number; notes?: string | null; createdAt: string
+  items: MiUnitReconcileItem[]
+}

@@ -97,6 +97,31 @@ const router = createRouter({
           component: resolveClientView('MiComplianceView.vue', () => import('@/views/mi/MiComplianceView.vue')),
           meta: { title: 'Blacklist & Risk Matrix', permission: 'MI.Compliance.View', module: 'MiCompliance' },
         },
+        // ProductMI Fase 2 Routes (Unit Registry Core & APERD)
+        {
+          path: 'mi/unit-transactions',
+          name: 'mi-unit-transactions',
+          component: resolveClientView('MiUnitTransactionsView.vue', () => import('@/views/mi/MiUnitTransactionsView.vue')),
+          meta: { title: 'Unit Transactions', permission: 'MI.UnitTransactions.View', module: 'MiUnitRegistry' },
+        },
+        {
+          path: 'mi/aperd',
+          name: 'mi-aperd',
+          component: resolveClientView('MiAperdView.vue', () => import('@/views/mi/MiAperdView.vue')),
+          meta: { title: 'APERD Staging', permission: 'MI.Aperd.View', module: 'MiUnitRegistry' },
+        },
+        {
+          path: 'mi/positions',
+          name: 'mi-positions',
+          component: resolveClientView('MiPositionsView.vue', () => import('@/views/mi/MiPositionsView.vue')),
+          meta: { title: 'FCP, Fees & Reconcile', permission: 'MI.Positions.View', module: 'MiUnitRegistry' },
+        },
+        {
+          path: 'mi/distributed-income',
+          name: 'mi-distributed-income',
+          component: resolveClientView('MiDistributedIncomeView.vue', () => import('@/views/mi/MiDistributedIncomeView.vue')),
+          meta: { title: 'Income & Regular Instr.', permission: 'MI.DistributedIncome.View', module: 'MiUnitRegistry' },
+        },
         {
           path: 'forbidden',
           name: 'forbidden',

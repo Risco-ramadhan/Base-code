@@ -67,6 +67,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<MiClientRiskAssessment> MiClientRiskAssessments => Set<MiClientRiskAssessment>();
     public DbSet<MiClientAmendmentSnapshot> MiClientAmendmentSnapshots => Set<MiClientAmendmentSnapshot>();
 
+    // ProductMI Fase 2 — Cluster C: Unit Registry Core, APERD, Distributed Income, FCP & Reconcile
+    public DbSet<MiRegularInstructionProject> MiRegularInstructionProjects => Set<MiRegularInstructionProject>();
+    public DbSet<MiRegularInstruction> MiRegularInstructions => Set<MiRegularInstruction>();
+    public DbSet<MiAperdImportBatch> MiAperdImportBatches => Set<MiAperdImportBatch>();
+    public DbSet<MiAperdTransactionStaging> MiAperdTransactionStagings => Set<MiAperdTransactionStaging>();
+    public DbSet<MiUnitTransaction> MiUnitTransactions => Set<MiUnitTransaction>();
+    public DbSet<MiDistributedIncome> MiDistributedIncomes => Set<MiDistributedIncome>();
+    public DbSet<MiDistributedIncomeAllocation> MiDistributedIncomeAllocations => Set<MiDistributedIncomeAllocation>();
+    public DbSet<MiUnitClientPosition> MiUnitClientPositions => Set<MiUnitClientPosition>();
+    public DbSet<MiUnitFeeSummary> MiUnitFeeSummaries => Set<MiUnitFeeSummary>();
+    public DbSet<MiUnitReconcileBatch> MiUnitReconcileBatches => Set<MiUnitReconcileBatch>();
+    public DbSet<MiUnitReconcileItem> MiUnitReconcileItems => Set<MiUnitReconcileItem>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -87,6 +100,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.ApplyConfiguration(new PurchaseRequestConfiguration());
 
         modelBuilder.ApplyProductMiConfigurations();
+        modelBuilder.ApplyProductMiPhase2Configurations();
     }
 }
 

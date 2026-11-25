@@ -36,7 +36,9 @@ public static class DependencyInjection
         services.AddScoped<DocumentSequenceService>();
         services.AddScoped<ProductMiReferenceService>();
         services.AddScoped<ProductMiFundAndKycService>();
+        services.AddScoped<ProductMiUnitRegistryService>();
         services.AddScoped<ProductMiSeeder>();
+        services.AddScoped<ProductMiPhase2Seeder>();
         services.AddScoped<DatabaseInitializer>();
 
         services.AddDbContext<AppDbContext>((sp, options) =>

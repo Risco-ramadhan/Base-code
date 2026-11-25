@@ -244,6 +244,10 @@ public sealed class ApprovalHandlers(
             nameof(MiRiskQuestionnaire) => await dbContext.MiRiskQuestionnaires.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
             nameof(MiFundRiskProfileRule) => await dbContext.MiFundRiskProfileRules.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
             nameof(MiFundClient) => await dbContext.MiFundClients.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiRegularInstructionProject) => await dbContext.MiRegularInstructionProjects.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiRegularInstruction) => await dbContext.MiRegularInstructions.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiUnitTransaction) => await dbContext.MiUnitTransactions.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiDistributedIncome) => await dbContext.MiDistributedIncomes.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
             _ => null
         };
 

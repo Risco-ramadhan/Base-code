@@ -1,0 +1,260 @@
+using EnterpriseBase.Domain.Common;
+
+namespace EnterpriseBase.Domain.Entities.ProductMi;
+
+// =========================================================================
+// Cluster C — Unit Registry Core, APERD, Distributed Income, FCP & Reconcile
+// =========================================================================
+
+public class MiRegularInstructionProject : ApprovableEntity<Guid>
+{
+    public string ProjectCode { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+
+    public ICollection<MiRegularInstruction> Instructions { get; set; } = [];
+}
+
+public class MiRegularInstruction : ApprovableEntity<Guid>
+{
+    public Guid FundClientId { get; set; }
+    public MiFundClient FundClient { get; set; } = null!;
+    public Guid FundId { get; set; }
+    public MiFund Fund { get; set; } = null!;
+    public Guid? FundCashAccountId { get; set; }
+    public MiFundCashAccount? FundCashAccount { get; set; }
+    public Guid? ProjectId { get; set; }
+    public MiRegularInstructionProject? Project { get; set; }
+
+    public MiUnitTransactionType TransactionType { get; set; } = MiUnitTransactionType.Subscription;
+    public DateOnly StartDate { get; set; }
+    public DateOnly ExpirationDate { get; set; }
+    public int DebitDayOfMonth { get; set; } = 1;
+    public decimal GrossAmount { get; set; } // decimal(22,4)
+    public MiFeeType FeeType { get; set; } = MiFeeType.Percent;
+    public decimal FeeValue { get; set; } // Percent or Fixed Amount
+    public bool IsActive { get; set; } = true;
+    public string? Notes { get; set; }
+}
+
+public class MiAperdImportBatch : AuditableEntity<Guid>
+{
+    public string BatchNumber { get; set; } = string.Empty;
+    public DateOnly ValueDate { get; set; }
+    public string SellingAgentCode { get; set; } = string.Empty;
+    public string? FileName { get; set; }
+    public int TotalRows { get; set; }
+    public int ValidRows { get; set; }
+    public int PromotedRows { get; set; }
+    public int FailedRows { get; set; }
+    public string? Notes { get; set; }
+
+    public ICollection<MiAperdTransactionStaging> Rows { get; set; } = [];
+}
+
+public class MiAperdTransactionStaging : AuditableEntity<Guid>
+{
+    public Guid BatchId { get; set; }
+    public MiAperdImportBatch Batch { get; set; } = null!;
+    public DateOnly ValueDate { get; set; }
+    public string SellingAgentCode { get; set; } = string.Empty;
+    public string SaReferenceNo { get; set; } = string.Empty;
+    public string FundCode { get; set; } = string.Empty;
+    public Guid? ResolvedFundId { get; set; }
+    public MiFund? ResolvedFund { get; set; }
+
+    public string? ClientSid { get; set; }
+    public string? IfuaNo { get; set; }
+    public Guid? ResolvedFundClientId { get; set; }
+    public MiFundClient? ResolvedFundClient { get; set; }
+
+    public MiUnitTransactionType TransactionType { get; set; } = MiUnitTransactionType.Subscription;
+    public decimal GrossAmount { get; set; }
+    public decimal FeeAmount { get; set; }
+    public decimal NetAmount { get; set; }
+    public decimal? UnitAmount { get; set; }
+    public string PaymentStatus { get; set; } = "PAID";
+    public MiAperdStagingStatus ProcessingStatus { get; set; } = MiAperdStagingStatus.Staged;
+    public string? ValidationError { get; set; }
+    public Guid? PromotedUnitTransactionId { get; set; }
+}
+
+/// <summary>
+/// Unified Investor Unit Transaction table for Direct, APERD, and RegularInstruction channels.
+/// Replaces 6 duplicated legacy tables (ClientSubscription/Redemption/Switching + ...APERD).
+/// </summary>
+public class MiUnitTransaction : ApprovableEntity<Guid>
+{
+    public DateOnly EntryDate { get; set; }
+    public DateOnly NavDate { get; set; }
+    public DateOnly? PaymentDate { get; set; }
+
+    public MiUnitTransactionType TransactionType { get; set; } = MiUnitTransactionType.Subscription;
+    public MiUnitTransactionChannel TransactionChannel { get; set; } = MiUnitTransactionChannel.Direct;
+
+    public Guid FundId { get; set; }
+    public MiFund Fund { get; set; } = null!;
+    public Guid? FundCashAccountId { get; set; }
+    public MiFundCashAccount? FundCashAccount { get; set; }
+
+    // For Switching (links SwitchingOut <-> SwitchingIn atomically)
+    public Guid? CounterpartFundId { get; set; }
+    public MiFund? CounterpartFund { get; set; }
+    public Guid? CounterpartCashAccountId { get; set; }
+    public MiFundCashAccount? CounterpartCashAccount { get; set; }
+    public Guid? LinkedSwitchPairId { get; set; }
+
+    public Guid FundClientId { get; set; }
+    public MiFundClient FundClient { get; set; } = null!;
+    public Guid? ClientBankAccountId { get; set; }
+    public MiFundClientBankAccount? ClientBankAccount { get; set; }
+    public Guid? AgentId { get; set; }
+    public MiAgent? Agent { get; set; }
+    public Guid CurrencyId { get; set; }
+    public MiCurrency Currency { get; set; } = null!;
+
+    public MiUnitInputMode InputMode { get; set; } = MiUnitInputMode.Amount;
+    public decimal GrossAmount { get; set; } // decimal(22,4)
+    public MiFeeType FeeType { get; set; } = MiFeeType.Percent;
+    public MiFeeCalculationType FeeCalculationType { get; set; } = MiFeeCalculationType.Include;
+    public decimal FeePct { get; set; }
+    public decimal FeeAmount { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal NetAmount { get; set; }
+    public decimal TotalCashAmount { get; set; }
+
+    public decimal NavPerUnit { get; set; } // decimal(24,10)
+    public decimal EstimatedUnits { get; set; } // decimal(24,10)
+    public decimal SettledUnits { get; set; } // decimal(24,10)
+
+    public string? PaymentMethod { get; set; } // Transfer, VirtualAccount, Autodebit, InternalSwitch
+    public string? TransferType { get; set; } // RTGS, SKN, BI-FAST, Overbooking
+    public string? SinvestReference { get; set; }
+    public string? Description { get; set; }
+
+    // Compliance & Risk Pre-Check flags (never blocks Draft save like legacy bug #64641342)
+    public bool IsHighRiskBreached { get; set; }
+    public string? BreachReason { get; set; }
+
+    public Guid? AperdStagingId { get; set; }
+}
+
+public class MiDistributedIncome : ApprovableEntity<Guid>
+{
+    public Guid FundId { get; set; }
+    public MiFund Fund { get; set; } = null!;
+
+    public DateOnly CumDate { get; set; }
+    public DateOnly ExDate { get; set; }
+    public DateOnly PaymentDate { get; set; }
+    public MiDistributionPolicyType DistributionPolicyType { get; set; } = MiDistributionPolicyType.Cash;
+    public DateOnly NavDate { get; set; }
+    public decimal NavPerUnit { get; set; } // decimal(24,10)
+    public decimal TotalCashAmount { get; set; } // decimal(22,4)
+    public decimal IncomePerUnit { get; set; } // decimal(24,10)
+    public decimal? CashThresholdAmount { get; set; } // Optional: If > threshold then Cash, else Reinvest
+
+    public MiPostingStatus PostingStatus { get; set; } = MiPostingStatus.Draft;
+    public DateTime? PostedAt { get; set; }
+    public string? PostedBy { get; set; }
+    public DateTime? RevisedAt { get; set; }
+    public string? RevisedBy { get; set; }
+    public string? Notes { get; set; }
+
+    public ICollection<MiDistributedIncomeAllocation> Allocations { get; set; } = [];
+}
+
+public class MiDistributedIncomeAllocation : AuditableEntity<Guid>
+{
+    public Guid DistributedIncomeId { get; set; }
+    public MiDistributedIncome DistributedIncome { get; set; } = null!;
+    public Guid FundClientId { get; set; }
+    public MiFundClient FundClient { get; set; } = null!;
+
+    public decimal EligibleUnits { get; set; } // decimal(24,10)
+    public decimal GrossIncomeAmount { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal NetIncomeAmount { get; set; }
+    public MiDistributionPolicyType PayoutMode { get; set; } = MiDistributionPolicyType.Cash;
+    public decimal ReinvestedUnits { get; set; } // decimal(24,10)
+}
+
+/// <summary>
+/// Unified Fund Client Position (FCP) supporting both Direct and APERD position scopes.
+/// </summary>
+public class MiUnitClientPosition : AuditableEntity<Guid>
+{
+    public DateOnly PositionDate { get; set; }
+    public MiSalesChannel PositionScope { get; set; } = MiSalesChannel.Direct;
+    public Guid FundId { get; set; }
+    public MiFund Fund { get; set; } = null!;
+    public Guid FundClientId { get; set; }
+    public MiFundClient FundClient { get; set; } = null!;
+
+    public decimal OpeningUnits { get; set; } // decimal(24,10)
+    public decimal SubscriptionUnits { get; set; }
+    public decimal RedemptionUnits { get; set; }
+    public decimal SwitchInUnits { get; set; }
+    public decimal SwitchOutUnits { get; set; }
+    public decimal DividendUnits { get; set; }
+    public decimal ClosingUnits { get; set; } // decimal(24,10)
+
+    public decimal NavPerUnit { get; set; } // decimal(24,10)
+    public decimal MarketValue { get; set; } // decimal(22,4)
+    public decimal AverageUnitCostNav { get; set; } // decimal(24,10)
+    public string? BatchTag { get; set; }
+}
+
+public class MiUnitFeeSummary : AuditableEntity<Guid>
+{
+    public DateOnly PeriodFrom { get; set; }
+    public DateOnly PeriodTo { get; set; }
+    public DateOnly PositionDate { get; set; }
+    public Guid FundId { get; set; }
+    public MiFund Fund { get; set; } = null!;
+    public Guid FundClientId { get; set; }
+    public MiFundClient FundClient { get; set; } = null!;
+    public Guid? AgentId { get; set; }
+    public MiAgent? Agent { get; set; }
+
+    public decimal ClosingUnits { get; set; } // decimal(24,10)
+    public decimal AumValue { get; set; } // decimal(22,4)
+    public decimal ManagementFeePct { get; set; }
+    public decimal ManagementFeeAmount { get; set; } // decimal(22,4)
+    public decimal SharingFeePct { get; set; }
+    public decimal SharingFeeAmount { get; set; } // decimal(22,4)
+    public string? BatchTag { get; set; }
+}
+
+public class MiUnitReconcileBatch : AuditableEntity<Guid>
+{
+    public string BatchNumber { get; set; } = string.Empty;
+    public DateOnly AsOfDate { get; set; }
+    public MiUnitReconcileSource SourceType { get; set; } = MiUnitReconcileSource.IFUA;
+    public int TotalItems { get; set; }
+    public int MatchedCount { get; set; }
+    public int VarianceCount { get; set; }
+    public int AdjustedCount { get; set; }
+    public string? Notes { get; set; }
+
+    public ICollection<MiUnitReconcileItem> Items { get; set; } = [];
+}
+
+public class MiUnitReconcileItem : AuditableEntity<Guid>
+{
+    public Guid BatchId { get; set; }
+    public MiUnitReconcileBatch Batch { get; set; } = null!;
+    public Guid FundId { get; set; }
+    public MiFund Fund { get; set; } = null!;
+    public Guid FundClientId { get; set; }
+    public MiFundClient FundClient { get; set; } = null!;
+
+    public string? ExternalAccountRef { get; set; } // IFUA or SA Client Code
+    public decimal InternalUnits { get; set; } // decimal(24,10)
+    public decimal ExternalUnits { get; set; } // decimal(24,10)
+    public decimal VarianceUnits { get; set; } // decimal(24,10)
+    public MiReconcileMatchStatus MatchStatus { get; set; } = MiReconcileMatchStatus.Matched;
+    public string? AdjustmentRemarks { get; set; }
+    public DateTime? AdjustedAt { get; set; }
+    public string? AdjustedBy { get; set; }
+}

@@ -130,6 +130,47 @@ public static class Permissions
         public const string Void = "MI.Compliance.Void";
     }
 
+    // =========================================================================
+    // ProductMI Domain Permissions (Fase 2 — Unit Registry Core & APERD)
+    // =========================================================================
+    public static class MiUnitTransactions
+    {
+        public const string View = "MI.UnitTransactions.View";
+        public const string Manage = "MI.UnitTransactions.Manage";
+        public const string Submit = "MI.UnitTransactions.Submit";
+        public const string Approve = "MI.UnitTransactions.Approve";
+        public const string Void = "MI.UnitTransactions.Void";
+    }
+
+    public static class MiAperd
+    {
+        public const string View = "MI.Aperd.View";
+        public const string Import = "MI.Aperd.Import";
+        public const string Promote = "MI.Aperd.Promote";
+    }
+
+    public static class MiDistributedIncome
+    {
+        public const string View = "MI.DistributedIncome.View";
+        public const string Manage = "MI.DistributedIncome.Manage";
+        public const string Approve = "MI.DistributedIncome.Approve";
+        public const string Post = "MI.DistributedIncome.Post";
+    }
+
+    public static class MiPositions
+    {
+        public const string View = "MI.Positions.View";
+        public const string Generate = "MI.Positions.Generate";
+        public const string Reconcile = "MI.Positions.Reconcile";
+    }
+
+    public static class MiRegularInstructions
+    {
+        public const string View = "MI.RegularInstructions.View";
+        public const string Manage = "MI.RegularInstructions.Manage";
+        public const string Approve = "MI.RegularInstructions.Approve";
+    }
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(Dashboard.View, "Dashboard", "View Dashboard", "Access main executive dashboard and analytics"),
@@ -192,6 +233,30 @@ public static class Permissions
         new(MiCompliance.View, "MI Compliance & Risk", "View Blacklist & Risk Matrix", "View watchlist entries (DTTOT/OFAC/Judol) and risk scoring matrices", ClientModules.MiCompliance),
         new(MiCompliance.Manage, "MI Compliance & Risk", "Manage Blacklist & Risk Matrix", "Create, edit, screen watchlist entries and configure risk questionnaires", ClientModules.MiCompliance),
         new(MiCompliance.Approve, "MI Compliance & Risk", "Approve Compliance Master", "Approve or reject pending watchlist and risk matrix rules", ClientModules.MiCompliance),
-        new(MiCompliance.Void, "MI Compliance & Risk", "Void Compliance Master", "Void approved watchlist and risk matrix entries", ClientModules.MiCompliance)
+        new(MiCompliance.Void, "MI Compliance & Risk", "Void Compliance Master", "Void approved watchlist and risk matrix entries", ClientModules.MiCompliance),
+
+        // ProductMI Fase 2 Permissions (Unit Registry Core & APERD)
+        new(MiUnitTransactions.View, "MI Unit Registry Transactions", "View Unit Transactions", "View Subscription, Redemption, Switching, and Unit Transfer transactions", ClientModules.MiUnitRegistry),
+        new(MiUnitTransactions.Manage, "MI Unit Registry Transactions", "Manage Unit Transactions", "Create and edit draft investor unit transactions", ClientModules.MiUnitRegistry),
+        new(MiUnitTransactions.Submit, "MI Unit Registry Transactions", "Submit Unit Transactions", "Submit unit transactions into maker-checker approval", ClientModules.MiUnitRegistry),
+        new(MiUnitTransactions.Approve, "MI Unit Registry Transactions", "Approve Unit Transactions", "Approve or reject pending investor unit transactions", ClientModules.MiUnitRegistry),
+        new(MiUnitTransactions.Void, "MI Unit Registry Transactions", "Void Unit Transactions", "Void approved investor unit transactions with reason", ClientModules.MiUnitRegistry),
+
+        new(MiAperd.View, "MI APERD Staging", "View APERD Staging", "Inspect imported S-INVEST / APERD staging batches", ClientModules.MiUnitRegistry),
+        new(MiAperd.Import, "MI APERD Staging", "Import & Validate APERD", "Stage and validate external APERD transaction batches", ClientModules.MiUnitRegistry),
+        new(MiAperd.Promote, "MI APERD Staging", "Promote APERD Transactions", "Promote validated APERD staging rows into Unit Transactions", ClientModules.MiUnitRegistry),
+
+        new(MiDistributedIncome.View, "MI Distributed Income", "View Distributed Income", "View fund income distributions and investor allocations", ClientModules.MiUnitRegistry),
+        new(MiDistributedIncome.Manage, "MI Distributed Income", "Manage Distributed Income", "Create and revise fund income distribution schedules", ClientModules.MiUnitRegistry),
+        new(MiDistributedIncome.Approve, "MI Distributed Income", "Approve Distributed Income", "Approve or void distributed income schedules", ClientModules.MiUnitRegistry),
+        new(MiDistributedIncome.Post, "MI Distributed Income", "Post / Revise Allocations", "Post or revise investor dividend allocations", ClientModules.MiUnitRegistry),
+
+        new(MiPositions.View, "MI FCP, Fees & Reconcile", "View FCP & Unit Reconcile", "View Fund Client Positions (Direct/APERD), Unit Fee Summaries, and Unit Reconcile", ClientModules.MiUnitRegistry),
+        new(MiPositions.Generate, "MI FCP, Fees & Reconcile", "Generate FCP & Unit Fees", "Run daily FCP/Avg NAV and Unit Fee Summary calculations", ClientModules.MiUnitRegistry),
+        new(MiPositions.Reconcile, "MI FCP, Fees & Reconcile", "Run Unit Reconcile", "Import external IFUA/SA unit balances and send unit adjustments", ClientModules.MiUnitRegistry),
+
+        new(MiRegularInstructions.View, "MI Regular Instructions", "View Regular Instructions", "View recurring investment instruction projects and schedules", ClientModules.MiUnitRegistry),
+        new(MiRegularInstructions.Manage, "MI Regular Instructions", "Manage Regular Instructions", "Create and edit recurring investment instructions", ClientModules.MiUnitRegistry),
+        new(MiRegularInstructions.Approve, "MI Regular Instructions", "Approve Regular Instructions", "Approve or void regular instruction schedules", ClientModules.MiUnitRegistry)
     ];
 }
