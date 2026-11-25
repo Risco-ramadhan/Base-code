@@ -41,11 +41,11 @@ const createDefaultForm = () => ({
   paymentDate: null as string | null,
   transactionType: 'Subscription' as 'Subscription' | 'Redemption' | 'SwitchingOut' | 'UnitTransfer',
   transactionChannel: 'Direct' as 'Direct' | 'APERD' | 'RegularInstruction',
-  fundId: '',
+  fundId: null as string | null,
   fundCashAccountId: null as string | null,
   counterpartFundId: null as string | null,
   counterpartCashAccountId: null as string | null,
-  fundClientId: '',
+  fundClientId: null as string | null,
   clientBankAccountId: null as string | null,
   agentId: null as string | null,
   inputMode: 'Amount' as 'Amount' | 'Unit' | 'AllUnit',
@@ -307,8 +307,8 @@ const loadAll = async () => {
 const openCreate = async () => {
   trxFormError.value = ''
   form.value = createDefaultForm()
-  form.value.fundId = funds.value[0]?.id ?? ''
-  form.value.fundClientId = clients.value.find(c => c.workflow.approvalStatus === 'Approved')?.id ?? clients.value[0]?.id ?? ''
+  form.value.fundId = funds.value[0]?.id ?? null
+  form.value.fundClientId = clients.value.find(c => c.workflow.approvalStatus === 'Approved')?.id ?? clients.value[0]?.id ?? null
   createDialog.value = true
   await loadPreviewContext()
 }
@@ -361,6 +361,10 @@ const typeColor = (t: string) => {
   return 'info'
 }
 
+const subCount = computed(() => transactions.value.filter(t => t.transactionType === 'Subscription').length)
+const redCount = computed(() => transactions.value.filter(t => t.transactionType === 'Redemption').length)
+const breachCount = computed(() => transactions.value.filter(t => t.isHighRiskBreached).length)
+
 const openTimeline = (id: string) => { timelineInstanceId.value = id; timelineOpen.value = true }
 
 onMounted(loadAll)
@@ -368,11 +372,12 @@ onMounted(loadAll)
 
 <template>
   <div>
+    <!-- Page Header -->
     <div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-5">
       <div>
         <h1 class="text-h5 font-weight-bold">Unit Registry Transactions</h1>
         <p class="text-body-2 text-medium-emphasis mb-0">
-          Subscription, Redemption (T+N Business Days &amp; Mandatory Recipient Bank), Switching (Linked Out/In Pair) &amp; Multi-Recipient Unit Transfer with Live Compliance Checks.
+          Subscription, Redemption (T+N Business Days &amp; Mandatory Recipient Bank), Switching (Linked Pair) &amp; Multi-Recipient Unit Transfer.
         </p>
       </div>
       <div class="d-flex ga-2">
@@ -381,7 +386,44 @@ onMounted(loadAll)
       </div>
     </div>
 
-    <v-card class="pa-4 mb-4">
+    <!-- KPI Summary Row -->
+    <v-row dense class="mb-5">
+      <v-col cols="6" md="3">
+        <v-card class="materio-card pa-4">
+          <div class="d-flex align-center justify-space-between">
+            <div><div class="mi-kv-label">Total Transactions</div><div class="text-h5 font-weight-bold mt-1">{{ transactions.length }}</div></div>
+            <v-avatar color="primary" variant="tonal" rounded="lg" size="42"><v-icon>mdi-swap-horizontal-bold</v-icon></v-avatar>
+          </div>
+        </v-card>
+      </v-col>
+      <v-col cols="6" md="3">
+        <v-card class="materio-card pa-4">
+          <div class="d-flex align-center justify-space-between">
+            <div><div class="mi-kv-label">Subscriptions</div><div class="text-h5 font-weight-bold text-success mt-1">{{ subCount }}</div></div>
+            <v-avatar color="success" variant="tonal" rounded="lg" size="42"><v-icon>mdi-arrow-down-bold-circle-outline</v-icon></v-avatar>
+          </div>
+        </v-card>
+      </v-col>
+      <v-col cols="6" md="3">
+        <v-card class="materio-card pa-4">
+          <div class="d-flex align-center justify-space-between">
+            <div><div class="mi-kv-label">Redemptions</div><div class="text-h5 font-weight-bold text-error mt-1">{{ redCount }}</div></div>
+            <v-avatar color="error" variant="tonal" rounded="lg" size="42"><v-icon>mdi-arrow-up-bold-circle-outline</v-icon></v-avatar>
+          </div>
+        </v-card>
+      </v-col>
+      <v-col cols="6" md="3">
+        <v-card class="materio-card pa-4">
+          <div class="d-flex align-center justify-space-between">
+            <div><div class="mi-kv-label">Compliance Breaches</div><div class="text-h5 font-weight-bold text-warning mt-1">{{ breachCount }}</div></div>
+            <v-avatar color="warning" variant="tonal" rounded="lg" size="42"><v-icon>mdi-alert-circle-outline</v-icon></v-avatar>
+          </div>
+        </v-card>
+      </v-col>
+    </v-row>
+
+    <!-- Filter Bar -->
+    <v-card class="materio-card pa-4 mb-4">
       <v-row dense align="center">
         <v-col cols="12" md="4">
           <v-text-field v-model="search" label="Search Doc No / Fund / Client / S-INVEST Ref" prepend-inner-icon="mdi-magnify" density="compact" variant="outlined" hide-details @keyup.enter="loadAll" />
@@ -398,16 +440,17 @@ onMounted(loadAll)
       </v-row>
     </v-card>
 
-    <v-card>
-      <v-table density="comfortable">
+    <!-- Main Table -->
+    <v-card class="materio-card overflow-hidden">
+      <v-table density="comfortable" class="mi-data-table">
         <thead>
           <tr>
-            <th>Doc No / Dates</th>
-            <th>Type &amp; Channel</th>
-            <th>Fund &amp; Client / Bank</th>
-            <th class="text-right">Gross / Fee / Net</th>
-            <th class="text-right">NAV &amp; Units</th>
-            <th>Compliance</th>
+            <th>Doc / Date</th>
+            <th>Type</th>
+            <th>Fund &amp; Client</th>
+            <th class="text-right">Gross / Net</th>
+            <th class="text-right">NAV / Units</th>
+            <th>Risk</th>
             <th>Status</th>
             <th>Actions</th>
           </tr>
@@ -420,10 +463,12 @@ onMounted(loadAll)
               <div v-if="t.sinvestReference" class="text-caption text-medium-emphasis">Ref: {{ t.sinvestReference }}</div>
             </td>
             <td>
-              <v-chip size="x-small" :color="typeColor(t.transactionType)" variant="tonal" class="me-1 font-weight-bold">
-                {{ t.transactionType }}<span v-if="t.transferDirection"> ({{ t.transferDirection }})</span>
-              </v-chip>
-              <v-chip size="x-small" :color="t.transactionChannel === 'APERD' ? 'warning' : 'secondary'" variant="outlined">{{ t.transactionChannel }}</v-chip>
+              <div class="d-flex flex-wrap ga-1">
+                <v-chip size="x-small" :color="typeColor(t.transactionType)" variant="tonal" class="font-weight-bold">
+                  {{ t.transactionType }}<span v-if="t.transferDirection"> ({{ t.transferDirection }})</span>
+                </v-chip>
+                <v-chip size="x-small" :color="t.transactionChannel === 'APERD' ? 'warning' : 'secondary'" variant="outlined">{{ t.transactionChannel }}</v-chip>
+              </div>
               <div v-if="t.counterpartFundCode" class="text-caption text-medium-emphasis mt-1">Pair Fund: {{ t.counterpartFundCode }}</div>
               <div v-if="t.counterpartClientName" class="text-caption text-medium-emphasis mt-1">Counterpart: {{ t.counterpartClientName }}</div>
             </td>
@@ -459,147 +504,172 @@ onMounted(loadAll)
       </v-table>
     </v-card>
 
-    <!-- Complex Create Unit Transaction Dialog -->
-    <v-dialog v-model="createDialog" max-width="980" scrollable persistent>
-      <v-card>
-        <v-card-title class="d-flex justify-space-between align-center pt-4 px-5">
-          <span class="text-h6 font-weight-bold">New Unit Registry Transaction</span>
-          <v-btn icon="mdi-close" size="small" variant="text" @click="createDialog = false" />
-        </v-card-title>
-        <v-card-text class="px-5 pt-2">
-          <!-- Live Context Strip -->
-          <v-card v-if="previewContext" variant="tonal" color="primary" class="pa-3 mb-3">
-            <div class="d-flex flex-wrap justify-space-between align-center ga-2 text-caption">
-              <div><strong>Available Units:</strong> {{ Number(previewContext.clientCurrentUnits).toLocaleString(undefined, { maximumFractionDigits: 4 }) }} units <v-chip size="x-small" class="ms-1" variant="flat" :color="previewContext.isInitialSubscription ? 'info' : 'success'">{{ previewContext.isInitialSubscription ? 'Initial Subs' : 'Existing Holder' }}</v-chip></div>
-              <div><strong>NAV Source:</strong> {{ previewContext.navPerUnit.toFixed(4) }} ({{ previewContext.navSource }})</div>
-              <div><strong>Auto Settlement (T+{{ previewContext.defaultRedemptionPaymentDays }}):</strong> {{ previewContext.defaultPaymentDate }}</div>
-              <div><strong>Risk Match:</strong> Client {{ previewContext.clientEffectiveRiskCode || 'N/A' }} vs Fund {{ previewContext.fundRequiredRiskCode || 'Any' }}</div>
+    <!-- Polished Create Unit Transaction Dialog -->
+    <v-dialog v-model="createDialog" max-width="1020" scrollable persistent>
+      <v-card class="rounded-lg overflow-hidden">
+        <!-- Sticky Header -->
+        <div class="mi-dialog-header d-flex align-center justify-space-between">
+          <div class="d-flex align-center ga-3">
+            <v-avatar color="primary" variant="tonal" rounded="lg" size="40"><v-icon>mdi-swap-horizontal-bold</v-icon></v-avatar>
+            <div>
+              <div class="text-h6 font-weight-bold" style="line-height: 1.2">New Unit Registry Transaction</div>
+              <div class="text-caption text-medium-emphasis">Real-time NAV lookup, T+N holiday-aware settlement &amp; compliance threshold pre-checks</div>
             </div>
-          </v-card>
+          </div>
+          <v-btn icon="mdi-close" size="small" variant="text" @click="createDialog = false" />
+        </div>
 
-          <!-- Hard Block Alerts -->
-          <v-alert v-if="hardBlockMessages.length" type="error" variant="tonal" density="compact" class="mb-3">
+        <v-card-text class="mi-dialog-body" style="max-height: 70vh">
+          <!-- Live Context Strip -->
+          <div v-if="previewContext" class="mi-section-card" style="background: rgba(var(--v-theme-primary), 0.06); border-color: rgba(var(--v-theme-primary), 0.22)">
+            <v-row dense class="text-caption">
+              <v-col cols="6" md="3">
+                <div class="mi-kv-label">Available Units</div>
+                <div class="mi-kv-value">{{ Number(previewContext.clientCurrentUnits).toLocaleString(undefined, { maximumFractionDigits: 4 }) }} u</div>
+                <v-chip size="x-small" class="mt-1" variant="flat" :color="previewContext.isInitialSubscription ? 'info' : 'success'">{{ previewContext.isInitialSubscription ? 'Initial Subs' : 'Existing Holder' }}</v-chip>
+              </v-col>
+              <v-col cols="6" md="3">
+                <div class="mi-kv-label">Resolved NAV</div>
+                <div class="mi-kv-value">{{ previewContext.navPerUnit.toFixed(4) }}</div>
+                <div class="text-medium-emphasis">{{ previewContext.navSource }}</div>
+              </v-col>
+              <v-col cols="6" md="3">
+                <div class="mi-kv-label">Auto Settlement (T+{{ previewContext.defaultRedemptionPaymentDays }})</div>
+                <div class="mi-kv-value">{{ previewContext.defaultPaymentDate }}</div>
+                <div class="text-medium-emphasis">Skips weekends &amp; holidays</div>
+              </v-col>
+              <v-col cols="6" md="3">
+                <div class="mi-kv-label">Risk Suitability</div>
+                <div class="mi-kv-value">{{ previewContext.clientEffectiveRiskCode || 'N/A' }} vs {{ previewContext.fundRequiredRiskCode || 'Any' }}</div>
+                <div class="text-medium-emphasis">Min Subs: {{ Number(previewContext.isInitialSubscription ? previewContext.minInitialSubscription : previewContext.minSubsequentSubscription).toLocaleString() }}</div>
+              </v-col>
+            </v-row>
+          </div>
+
+          <v-alert v-if="hardBlockMessages.length" type="error" variant="tonal" density="comfortable" class="mb-4 rounded-lg">
+            <div class="font-weight-bold mb-1">Transaction Blocked:</div>
             <div v-for="(m, i) in hardBlockMessages" :key="i">&bull; {{ m }}</div>
           </v-alert>
 
-          <!-- Soft Breach Warnings -->
-          <v-alert v-if="softBreachWarnings.length" type="warning" variant="tonal" density="compact" class="mb-3">
+          <v-alert v-if="softBreachWarnings.length" type="warning" variant="tonal" density="comfortable" class="mb-4 rounded-lg">
             <div class="font-weight-bold mb-1">Compliance / Threshold Pre-Check (Will Save with BREACH Flag):</div>
             <div v-for="(w, i) in softBreachWarnings" :key="i">&bull; {{ w }}</div>
           </v-alert>
 
-          <v-alert v-if="trxFormError" type="error" variant="flat" density="compact" class="mb-3" closable @click:close="trxFormError = ''">
+          <v-alert v-if="trxFormError" type="error" variant="flat" density="compact" class="mb-4 rounded-lg" closable @click:close="trxFormError = ''">
             {{ trxFormError }}
           </v-alert>
 
           <v-form ref="trxFormRef">
-            <v-row dense>
-              <v-col cols="12" md="3"><v-select v-model="form.transactionType" :items="['Subscription','Redemption','SwitchingOut','UnitTransfer']" label="Transaction Type *" :rules="[reqRule('Transaction Type')]" variant="outlined" density="compact" /></v-col>
-              <v-col cols="12" md="3"><v-select v-model="form.transactionChannel" :items="['Direct','APERD','RegularInstruction']" label="Channel *" :rules="[reqRule('Channel')]" variant="outlined" density="compact" /></v-col>
-              <v-col cols="6" md="2"><v-text-field v-model="form.entryDate" type="date" label="Entry Date *" :rules="[reqRule('Entry Date')]" variant="outlined" density="compact" /></v-col>
-              <v-col cols="6" md="2"><v-text-field v-model="form.navDate" type="date" label="NAV Date *" :rules="[reqRule('NAV Date')]" variant="outlined" density="compact" /></v-col>
-              <v-col cols="12" md="2"><v-text-field v-model="form.paymentDate" type="date" label="Payment Date (T+N)" :rules="[paymentDateRule]" variant="outlined" density="compact" /></v-col>
+            <!-- Section 1: Instruction & Parties -->
+            <div class="mi-section-card">
+              <div class="mi-section-title"><div class="mi-section-title-left"><span class="mi-section-icon"><v-icon size="16">mdi-calendar-check-outline</v-icon></span><span>Transaction Instruction &amp; Parties</span></div></div>
+              <v-row>
+                <v-col cols="12" sm="6" md="3"><v-select v-model="form.transactionType" :items="['Subscription','Redemption','SwitchingOut','UnitTransfer']" label="Transaction Type *" :rules="[reqRule('Transaction Type')]" variant="outlined" density="compact" /></v-col>
+                <v-col cols="12" sm="6" md="3"><v-select v-model="form.transactionChannel" :items="['Direct','APERD','RegularInstruction']" label="Channel *" :rules="[reqRule('Channel')]" variant="outlined" density="compact" /></v-col>
+                <v-col cols="6" md="2"><v-text-field v-model="form.entryDate" type="date" label="Entry Date *" :rules="[reqRule('Entry Date')]" variant="outlined" density="compact" /></v-col>
+                <v-col cols="6" md="2"><v-text-field v-model="form.navDate" type="date" label="NAV Date *" :rules="[reqRule('NAV Date')]" variant="outlined" density="compact" /></v-col>
+                <v-col cols="12" md="2"><v-text-field v-model="form.paymentDate" type="date" label="Payment Date" :rules="[paymentDateRule]" variant="outlined" density="compact" /></v-col>
 
-              <v-col cols="12" md="4"><v-select v-model="form.fundId" :items="funds" item-title="fundCode" item-value="id" label="Fund (From) *" :rules="[reqRule('Fund')]" variant="outlined" density="compact" /></v-col>
-              <v-col cols="12" md="4"><v-select v-model="form.fundCashAccountId" :items="sourceFundCashAccounts" :item-title="(c: any) => `${c.bankName} - ${c.accountNumber} (${c.purpose})`" item-value="id" label="Fund Cash Account" clearable variant="outlined" density="compact" /></v-col>
-              <v-col cols="12" md="4"><v-select v-model="form.fundClientId" :items="clients" :item-title="(c: any) => `${c.clientCode} - ${c.displayName}`" item-value="id" label="Fund Client (Source) *" :rules="[reqRule('Fund Client')]" variant="outlined" density="compact" /></v-col>
+                <v-col cols="12" md="4"><v-select v-model="form.fundId" :items="funds" item-title="fundCode" item-value="id" label="Fund (From) *" :rules="[reqRule('Fund')]" variant="outlined" density="compact" /></v-col>
+                <v-col cols="12" md="4"><v-select v-model="form.fundCashAccountId" :items="sourceFundCashAccounts" :item-title="(c: any) => (c && c.accountNumber ? `${c.bankName} - ${c.accountNumber} (${c.purpose})` : '')" item-value="id" label="Fund Cash Account" clearable variant="outlined" density="compact" /></v-col>
+                <v-col cols="12" md="4"><v-select v-model="form.fundClientId" :items="clients" :item-title="(c: any) => (c && c.clientCode ? `${c.clientCode} - ${c.displayName}` : '')" item-value="id" label="Fund Client (Source) *" :rules="[reqRule('Fund Client')]" variant="outlined" density="compact" /></v-col>
 
-              <!-- Switching Counterpart Fund & Cash Account -->
-              <template v-if="form.transactionType === 'SwitchingOut'">
-                <v-col cols="12" md="4"><v-select v-model="form.counterpartFundId" :items="funds.filter(f => f.id !== form.fundId)" item-title="fundCode" item-value="id" label="Target Fund (To) *" :rules="[reqRule('Target Fund')]" variant="outlined" density="compact" /></v-col>
-                <v-col cols="12" md="4"><v-select v-model="form.counterpartCashAccountId" :items="targetFundCashAccounts" :item-title="(c: any) => `${c.bankName} - ${c.accountNumber}`" item-value="id" label="Target Fund Cash Account" clearable variant="outlined" density="compact" /></v-col>
-                <v-col cols="12" md="4"><v-text-field v-model.number="form.counterpartNavPerUnit" type="number" step="0.0001" label="Target Fund NAV / Unit" variant="outlined" density="compact" /></v-col>
-              </template>
+                <template v-if="form.transactionType === 'SwitchingOut'">
+                  <v-col cols="12" md="4"><v-select v-model="form.counterpartFundId" :items="funds.filter(f => f.id !== form.fundId)" item-title="fundCode" item-value="id" label="Target Fund (To) *" :rules="[reqRule('Target Fund')]" variant="outlined" density="compact" /></v-col>
+                  <v-col cols="12" md="4"><v-select v-model="form.counterpartCashAccountId" :items="targetFundCashAccounts" :item-title="(c: any) => (c && c.accountNumber ? `${c.bankName} - ${c.accountNumber}` : '')" item-value="id" label="Target Fund Cash Account" clearable variant="outlined" density="compact" /></v-col>
+                  <v-col cols="12" md="4"><v-text-field v-model.number="form.counterpartNavPerUnit" type="number" step="0.0001" label="Target Fund NAV / Unit" variant="outlined" density="compact" /></v-col>
+                </template>
+              </v-row>
+            </div>
 
-              <!-- Redemption Bank Recipient (MANDATORY) & Agent -->
-              <v-col v-if="form.transactionType === 'Redemption'" cols="12" md="6">
-                <v-select
-                  v-model="form.clientBankAccountId"
-                  :items="previewContext?.clientBankAccounts ?? []"
-                  :item-title="(b: any) => `${b.bankName} ${b.accountNumber} - ${b.accountHolderName}${b.isDefaultRedemption ? ' [DEFAULT]' : ''}`"
-                  item-value="id"
-                  label="Client Recipient Bank Account * (Mandatory)"
-                  :rules="[reqRule('Recipient Bank Account')]"
-                  variant="outlined"
-                  density="compact"
-                />
-              </v-col>
-              <v-col :cols="12" :md="form.transactionType === 'Redemption' ? 3 : 4">
-                <v-select v-model="form.agentId" :items="agents" item-title="name" item-value="id" label="Selling Agent / RM" clearable variant="outlined" density="compact" />
-              </v-col>
-              <v-col :cols="12" :md="form.transactionType === 'Redemption' ? 3 : 4">
-                <v-text-field v-model="form.sinvestReference" label="S-INVEST / SA Reference (Unique/Date)" variant="outlined" density="compact" />
-              </v-col>
-              <v-col v-if="form.transactionType !== 'Redemption'" cols="12" md="4">
-                <v-select v-model="form.paymentMethod" :items="['BankTransfer','VirtualAccount','Autodebit','InternalSwitch']" label="Payment Method (Optional)" clearable variant="outlined" density="compact" />
-              </v-col>
+            <!-- Section 2: Pricing, Fee & Settlement (or 1-to-N Transfer Recipients) -->
+            <div class="mi-section-card">
+              <div class="mi-section-title">
+                <div class="mi-section-title-left">
+                  <span class="mi-section-icon"><v-icon size="16">{{ form.transactionType === 'UnitTransfer' ? 'mdi-account-switch-outline' : 'mdi-calculator-variant-outline' }}</v-icon></span>
+                  <span>{{ form.transactionType === 'UnitTransfer' ? 'Unit Transfer 1-to-N Recipient Allocation' : 'Amount / Units, Fee & Settlement Details' }}</span>
+                </div>
+                <v-btn v-if="form.transactionType === 'UnitTransfer'" size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="form.transferRecipients.push({ recipientClientId: '', units: 0, remarks: '' })">Add Recipient</v-btn>
+              </div>
 
-              <!-- Standard Amount/Unit & Fee Controls (Hidden for UnitTransfer) -->
-              <template v-if="form.transactionType !== 'UnitTransfer'">
-                <v-col cols="12" md="3"><v-select v-model="form.inputMode" :items="form.transactionType === 'Subscription' ? ['Amount','Unit'] : ['Amount','Unit','AllUnit']" label="Input Mode *" variant="outlined" density="compact" /></v-col>
-                <v-col cols="12" md="3"><v-text-field v-model.number="form.inputValue" :disabled="form.inputMode === 'AllUnit'" type="number" :label="form.inputMode === 'Amount' ? 'Gross Amount *' : 'Unit Quantity *'" :rules="form.inputMode === 'AllUnit' ? [] : [(v:any) => Number(v) > 0 || 'Must be > 0']" variant="outlined" density="compact" /></v-col>
-                <v-col cols="12" md="3"><v-text-field v-model.number="form.overrideNavPerUnit" type="number" step="0.0001" label="NAV / Unit *" :rules="[(v:any) => !v || Number(v) > 0 || 'NAV must be > 0']" variant="outlined" density="compact" /></v-col>
-                <v-col v-if="form.transactionType === 'Redemption'" cols="12" md="3"><v-select v-model="form.paymentMethod" :items="['BankTransfer','VirtualAccount','RTGS','BI-FAST']" label="Payment Method (Optional)" clearable variant="outlined" density="compact" /></v-col>
-                <v-col v-else cols="12" md="3"><v-select v-model="form.transferType" :items="['RTGS','SKN','BI-FAST','Overbooking','S-INVEST']" label="Transfer Type" clearable variant="outlined" density="compact" /></v-col>
+              <v-row v-if="form.transactionType !== 'UnitTransfer'">
+                <v-col cols="12" sm="6" md="3"><v-select v-model="form.inputMode" :items="form.transactionType === 'Subscription' ? ['Amount','Unit'] : ['Amount','Unit','AllUnit']" label="Input Mode *" variant="outlined" density="compact" /></v-col>
+                <v-col cols="12" sm="6" md="3"><v-text-field v-model.number="form.inputValue" :disabled="form.inputMode === 'AllUnit'" type="number" :label="form.inputMode === 'Amount' ? 'Gross Amount *' : 'Unit Quantity *'" :rules="form.inputMode === 'AllUnit' ? [] : [(v:any) => Number(v) > 0 || 'Must be > 0']" variant="outlined" density="compact" /></v-col>
+                <v-col cols="12" sm="6" md="3"><v-text-field v-model.number="form.overrideNavPerUnit" type="number" step="0.0001" label="NAV / Unit *" :rules="[(v:any) => !v || Number(v) > 0 || 'NAV must be > 0']" variant="outlined" density="compact" /></v-col>
+                <v-col cols="12" sm="6" md="3"><v-text-field v-model="form.sinvestReference" label="S-INVEST Ref" variant="outlined" density="compact" /></v-col>
 
                 <v-col cols="4"><v-select v-model="form.feeType" :items="['Percent','Amount']" label="Fee Type" variant="outlined" density="compact" /></v-col>
                 <v-col cols="4"><v-select v-model="form.feeCalculationType" :items="['Include','Exclude']" label="Fee Calc" variant="outlined" density="compact" /></v-col>
                 <v-col cols="4"><v-text-field v-model.number="form.feeInputValue" type="number" step="0.01" label="Fee Value (% / Amt)" :rules="[feeCapRule]" variant="outlined" density="compact" /></v-col>
-              </template>
 
-              <!-- Unit Transfer 1-to-N Recipient Split Grid -->
-              <template v-else>
-                <v-col cols="12">
-                  <v-divider class="my-2" />
-                  <div class="d-flex justify-space-between align-center mb-2">
-                    <div class="text-subtitle-2 font-weight-bold text-primary">
-                      Transfer Recipients (1-to-N Split Allocation)
-                      <v-chip size="x-small" :color="totalTransferUnits > (previewContext?.clientCurrentUnits ?? 0) ? 'error' : 'success'" variant="tonal" class="ms-2">
-                        Allocated: {{ totalTransferUnits.toFixed(4) }} / {{ (previewContext?.clientCurrentUnits ?? 0).toFixed(4) }} units
-                      </v-chip>
-                    </div>
-                    <v-btn size="x-small" variant="tonal" prepend-icon="mdi-plus" @click="form.transferRecipients.push({ recipientClientId: '', units: 0, remarks: '' })">Add Recipient</v-btn>
-                  </div>
-                  <v-row v-for="(rec, idx) in form.transferRecipients" :key="idx" dense class="mb-1">
-                    <v-col cols="5">
-                      <v-select v-model="rec.recipientClientId" :items="eligibleRecipients" :item-title="(c: any) => `${c.clientCode} - ${c.displayName}`" item-value="id" label="Recipient Client *" :rules="[reqRule('Recipient')]" density="compact" variant="outlined" hide-details />
-                    </v-col>
-                    <v-col cols="3">
-                      <v-text-field v-model.number="rec.units" type="number" step="0.0001" label="Transfer Units *" :rules="[(v:any) => Number(v) > 0 || '> 0']" density="compact" variant="outlined" hide-details />
-                    </v-col>
-                    <v-col cols="3">
-                      <v-text-field v-model="rec.remarks" label="Remarks (e.g. Waris 50%)" density="compact" variant="outlined" hide-details />
-                    </v-col>
-                    <v-col cols="1" class="d-flex align-center justify-end">
-                      <v-btn icon="mdi-delete-outline" size="x-small" color="error" variant="text" :disabled="form.transferRecipients.length <= 1" @click="form.transferRecipients.splice(idx, 1)" />
-                    </v-col>
-                  </v-row>
+                <v-col v-if="form.transactionType === 'Redemption'" cols="12" md="6">
+                  <v-select
+                    v-model="form.clientBankAccountId"
+                    :items="previewContext?.clientBankAccounts ?? []"
+                    :item-title="(b: any) => (b && b.accountNumber ? `${b.bankName} ${b.accountNumber} - ${b.accountHolderName}${b.isDefaultRedemption ? ' [DEFAULT]' : ''}` : '')"
+                    item-value="id"
+                    label="Client Recipient Bank Account * (Mandatory)"
+                    :rules="[reqRule('Recipient Bank Account')]"
+                    variant="outlined"
+                    density="compact"
+                  />
                 </v-col>
-              </template>
+                <v-col :cols="12" :md="form.transactionType === 'Redemption' ? 3 : 4">
+                  <v-select v-model="form.agentId" :items="agents" item-title="name" item-value="id" label="Selling Agent / RM" clearable variant="outlined" density="compact" />
+                </v-col>
+                <v-col :cols="12" :md="form.transactionType === 'Redemption' ? 3 : 4">
+                  <v-select v-model="form.paymentMethod" :items="['BankTransfer','VirtualAccount','RTGS','BI-FAST','Autodebit','InternalSwitch']" label="Payment Method (Optional)" clearable variant="outlined" density="compact" />
+                </v-col>
+                <v-col v-if="form.transactionType !== 'Redemption'" cols="12" md="4">
+                  <v-select v-model="form.transferType" :items="['RTGS','SKN','BI-FAST','Overbooking','S-INVEST']" label="Transfer Channel" clearable variant="outlined" density="compact" />
+                </v-col>
+                <v-col cols="12"><v-text-field v-model="form.description" label="Transaction Description / Remarks" variant="outlined" density="compact" hide-details /></v-col>
+              </v-row>
 
-              <v-col cols="12"><v-text-field v-model="form.description" label="Transaction Description / Remarks" variant="outlined" density="compact" /></v-col>
-            </v-row>
+              <template v-else>
+                <div class="mb-3">
+                  <v-chip size="small" :color="totalTransferUnits > (previewContext?.clientCurrentUnits ?? 0) ? 'error' : 'success'" variant="tonal" class="font-weight-semibold">
+                    Total Allocated: {{ totalTransferUnits.toFixed(4) }} / {{ (previewContext?.clientCurrentUnits ?? 0).toFixed(4) }} available units
+                  </v-chip>
+                </div>
+                <div v-for="(rec, idx) in form.transferRecipients" :key="idx" class="mi-repeater-item">
+                  <div class="d-flex justify-space-between align-center mb-2">
+                    <span class="text-caption font-weight-bold text-primary">Recipient #{{ idx + 1 }}</span>
+                    <v-btn icon="mdi-delete-outline" size="x-small" color="error" variant="text" :disabled="form.transferRecipients.length <= 1" @click="form.transferRecipients.splice(idx, 1)" />
+                  </div>
+                  <v-row dense>
+                    <v-col cols="12" md="5"><v-select v-model="rec.recipientClientId" :items="eligibleRecipients" :item-title="(c: any) => (c && c.clientCode ? `${c.clientCode} - ${c.displayName}` : '')" item-value="id" label="Recipient Client *" :rules="[reqRule('Recipient')]" density="compact" variant="outlined" hide-details /></v-col>
+                    <v-col cols="6" md="3"><v-text-field v-model.number="rec.units" type="number" step="0.0001" label="Transfer Units *" :rules="[(v:any) => Number(v) > 0 || '> 0']" density="compact" variant="outlined" hide-details /></v-col>
+                    <v-col cols="6" md="4"><v-text-field v-model="rec.remarks" label="Remarks (e.g. Waris 50%)" density="compact" variant="outlined" hide-details /></v-col>
+                  </v-row>
+                </div>
+                <v-text-field v-model="form.description" label="Transfer Remarks" variant="outlined" density="compact" class="mt-3" hide-details />
+              </template>
+            </div>
           </v-form>
 
-          <!-- Live Calculation Projection Card -->
-          <v-card variant="outlined" class="pa-3 mt-2 bg-surface-light">
-            <div class="text-caption font-weight-bold text-primary mb-2">Live Settlement &amp; Unit Projection</div>
-            <v-row dense class="text-body-2">
-              <v-col cols="6" md="2"><div class="text-caption text-medium-emphasis">Gross Amount</div><strong>{{ projection.gross.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}</strong></v-col>
-              <v-col cols="6" md="2"><div class="text-caption text-medium-emphasis">Fee Amount</div><strong>{{ projection.fee.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}</strong></v-col>
-              <v-col cols="6" md="2"><div class="text-caption text-medium-emphasis">Net Amount</div><strong class="text-primary">{{ projection.net.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}</strong></v-col>
-              <v-col cols="6" md="2"><div class="text-caption text-medium-emphasis">Est. Cash Flow</div><strong>{{ projection.totalCash.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}</strong></v-col>
-              <v-col cols="6" md="2"><div class="text-caption text-medium-emphasis">Settled Units</div><strong class="text-success">{{ projection.units.toFixed(4) }}</strong></v-col>
-              <v-col cols="6" md="2"><div class="text-caption text-medium-emphasis">Post-Trx Balance</div><strong>{{ projection.remainingUnits.toFixed(4) }} u</strong></v-col>
+          <!-- Live Financial Projection Summary -->
+          <div class="mi-section-card">
+            <div class="mi-section-title"><div class="mi-section-title-left"><span class="mi-section-icon"><v-icon size="16">mdi-finance</v-icon></span><span>Live Settlement &amp; Unit Projection</span></div></div>
+            <v-row>
+              <v-col cols="6" sm="4" md="2"><div class="mi-kv-label">Gross Amount</div><div class="mi-kv-value">{{ projection.gross.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}</div></v-col>
+              <v-col cols="6" sm="4" md="2"><div class="mi-kv-label">Fee Amount</div><div class="mi-kv-value">{{ projection.fee.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}</div></v-col>
+              <v-col cols="6" sm="4" md="2"><div class="mi-kv-label">Net Amount</div><div class="mi-kv-value text-primary">{{ projection.net.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}</div></v-col>
+              <v-col cols="6" sm="4" md="2"><div class="mi-kv-label">Est. Cash Flow</div><div class="mi-kv-value">{{ projection.totalCash.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}</div></v-col>
+              <v-col cols="6" sm="4" md="2"><div class="mi-kv-label">Settled Units</div><div class="mi-kv-value text-success">{{ projection.units.toFixed(4) }}</div></v-col>
+              <v-col cols="6" sm="4" md="2"><div class="mi-kv-label">Post-Trx Balance</div><div class="mi-kv-value">{{ projection.remainingUnits.toFixed(4) }} u</div></v-col>
             </v-row>
-          </v-card>
-
-          <v-switch v-model="form.submitImmediately" label="Submit immediately into Unit Registry Approval Workflow" color="primary" hide-details class="mt-2" />
+            <v-divider class="my-3" />
+            <v-switch v-model="form.submitImmediately" label="Submit immediately into Unit Registry Approval Workflow" color="primary" density="compact" hide-details />
+          </div>
         </v-card-text>
-        <v-card-actions class="px-5 pb-4">
+
+        <!-- Sticky Footer -->
+        <v-card-actions class="mi-dialog-footer">
           <v-spacer />
           <v-btn variant="text" @click="createDialog = false">Cancel</v-btn>
-          <v-btn color="primary" variant="flat" :loading="saving" :disabled="hardBlockMessages.length > 0" @click="submitCreate">Create Transaction</v-btn>
+          <v-btn color="primary" variant="flat" prepend-icon="mdi-check-circle-outline" :loading="saving" :disabled="hardBlockMessages.length > 0" @click="submitCreate">Create Transaction</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>

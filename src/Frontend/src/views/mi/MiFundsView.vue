@@ -26,12 +26,21 @@ const currencies = ref<MiCurrency[]>([])
 const banks = ref<MiBank[]>([])
 const bankBranches = ref<MiBankBranch[]>([])
 
+// KPI Summaries
+const approvedFundCount = computed(() => funds.value.filter(f => f.workflow.approvalStatus === 'Approved' && !f.isDormant).length)
+const syariahOrMultiCount = computed(() => funds.value.filter(f => f.isSyariah || f.isMultishareParent).length)
+
 // Complex Mutual Fund Create / Edit Dialog
 const fundDialog = ref(false)
 const fundDialogTab = ref('core')
+const fundTabOrder = ['core', 'fees', 'limits', 'flags'] as const
+const fundTabIndex = computed(() => fundTabOrder.indexOf(fundDialogTab.value as any))
 const editingFundId = ref<string | null>(null)
 const fundFormRef = ref<any>(null)
 const fundFormError = ref('')
+
+const prevFundTab = () => { if (fundTabIndex.value > 0) fundDialogTab.value = fundTabOrder[fundTabIndex.value - 1] }
+const nextFundTab = () => { if (fundTabIndex.value < fundTabOrder.length - 1) fundDialogTab.value = fundTabOrder[fundTabIndex.value + 1] }
 
 const createDefaultFundForm = () => ({
   fundCode: '',
@@ -310,37 +319,86 @@ onMounted(loadAll)
 
 <template>
   <div>
+    <!-- Page Header -->
     <div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-5">
       <div>
         <h1 class="text-h5 font-weight-bold">Funds, Cash Accounts &amp; Selling Agents</h1>
         <p class="text-body-2 text-medium-emphasis mb-0">
-          Full Mutual Fund setup (Regulatory IDs, Rounding, T+N Settlement, Transaction Thresholds &amp; Flags), Fund Cash Ref, Multi-Share Class, and Agents.
+          Mutual Fund master setup (Regulatory Identifiers, Fee &amp; Rounding Rules, T+N Settlement, Threshold Controls) &amp; APERD Agents.
         </p>
       </div>
-      <v-btn prepend-icon="mdi-refresh" variant="tonal" :loading="loading" @click="loadAll">Refresh</v-btn>
+      <div class="d-flex ga-2">
+        <v-btn prepend-icon="mdi-refresh" variant="tonal" :loading="loading" @click="loadAll">Refresh</v-btn>
+        <v-btn color="primary" prepend-icon="mdi-plus" @click="openCreateFund">New Mutual Fund</v-btn>
+      </div>
     </div>
 
-    <v-card>
+    <!-- KPI Summary Row -->
+    <v-row dense class="mb-5">
+      <v-col cols="6" md="3">
+        <v-card class="materio-card pa-4">
+          <div class="d-flex align-center justify-space-between">
+            <div>
+              <div class="mi-kv-label">Total Funds</div>
+              <div class="text-h5 font-weight-bold mt-1">{{ funds.length }}</div>
+            </div>
+            <v-avatar color="primary" variant="tonal" rounded="lg" size="42"><v-icon>mdi-briefcase-variant-outline</v-icon></v-avatar>
+          </div>
+        </v-card>
+      </v-col>
+      <v-col cols="6" md="3">
+        <v-card class="materio-card pa-4">
+          <div class="d-flex align-center justify-space-between">
+            <div>
+              <div class="mi-kv-label">Active Approved</div>
+              <div class="text-h5 font-weight-bold text-success mt-1">{{ approvedFundCount }}</div>
+            </div>
+            <v-avatar color="success" variant="tonal" rounded="lg" size="42"><v-icon>mdi-check-decagram-outline</v-icon></v-avatar>
+          </div>
+        </v-card>
+      </v-col>
+      <v-col cols="6" md="3">
+        <v-card class="materio-card pa-4">
+          <div class="d-flex align-center justify-space-between">
+            <div>
+              <div class="mi-kv-label">Syariah / Multishare</div>
+              <div class="text-h5 font-weight-bold text-info mt-1">{{ syariahOrMultiCount }}</div>
+            </div>
+            <v-avatar color="info" variant="tonal" rounded="lg" size="42"><v-icon>mdi-sitemap-outline</v-icon></v-avatar>
+          </div>
+        </v-card>
+      </v-col>
+      <v-col cols="6" md="3">
+        <v-card class="materio-card pa-4">
+          <div class="d-flex align-center justify-space-between">
+            <div>
+              <div class="mi-kv-label">Cash Refs &amp; Agents</div>
+              <div class="text-h5 font-weight-bold mt-1">{{ cashAccounts.length }} / {{ agents.length }}</div>
+            </div>
+            <v-avatar color="warning" variant="tonal" rounded="lg" size="42"><v-icon>mdi-bank-outline</v-icon></v-avatar>
+          </div>
+        </v-card>
+      </v-col>
+    </v-row>
+
+    <!-- Main Tabbed Workspace Card -->
+    <v-card class="materio-card overflow-hidden">
       <v-tabs v-model="activeTab" color="primary" class="px-4 pt-2 border-b">
-        <v-tab value="funds" prepend-icon="mdi-briefcase-variant-outline">Mutual Funds ({{ funds.length }})</v-tab>
-        <v-tab value="cash" prepend-icon="mdi-bank-transfer">Fund Cash Ref ({{ cashAccounts.length }})</v-tab>
-        <v-tab value="multishare" prepend-icon="mdi-sitemap-outline">Multi-Share Class ({{ multiShares.length }})</v-tab>
-        <v-tab value="agents" prepend-icon="mdi-account-tie-voice-outline">Agents &amp; Fee Rules ({{ agents.length }})</v-tab>
+        <v-tab value="funds" prepend-icon="mdi-briefcase-variant-outline">Funds ({{ funds.length }})</v-tab>
+        <v-tab value="cash" prepend-icon="mdi-bank-transfer">Cash Ref ({{ cashAccounts.length }})</v-tab>
+        <v-tab value="multishare" prepend-icon="mdi-sitemap-outline">Share Class ({{ multiShares.length }})</v-tab>
+        <v-tab value="agents" prepend-icon="mdi-account-tie-voice-outline">Agents &amp; Fees ({{ agents.length }})</v-tab>
       </v-tabs>
 
       <v-window v-model="activeTab" class="pa-5">
         <v-window-item value="funds">
-          <div class="d-flex justify-end mb-3">
-            <v-btn color="primary" prepend-icon="mdi-plus" @click="openCreateFund">New Mutual Fund</v-btn>
-          </div>
-          <v-table density="comfortable" class="border rounded">
+          <v-table density="comfortable" class="mi-data-table border rounded-lg">
             <thead>
               <tr>
-                <th>Fund Code / ISIN</th>
-                <th>Fund Name &amp; Category</th>
-                <th>Type / Settlement</th>
-                <th>Custodian / S-INVEST</th>
-                <th>Fees &amp; Limits</th>
+                <th>Fund Code</th>
+                <th>Fund Name &amp; Custodian</th>
+                <th>Type / T+N</th>
+                <th>Fees &amp; Min Subs</th>
                 <th>Flags</th>
                 <th>Status</th>
                 <th>Actions</th>
@@ -350,36 +408,38 @@ onMounted(loadAll)
               <tr v-for="f in funds" :key="f.id">
                 <td>
                   <div class="font-weight-bold text-primary cursor-pointer" @click="openFundDetail(f)">{{ f.fundCode }}</div>
-                  <div class="text-caption text-medium-emphasis">{{ f.isinCode || f.fundSid || '-' }}</div>
+                  <div class="text-caption text-medium-emphasis">{{ f.isinCode || f.sinvestCode || '-' }}</div>
                 </td>
                 <td>
                   <div class="font-weight-medium">{{ f.fundName }}</div>
-                  <div class="text-caption text-medium-emphasis">{{ f.currencyCode }} &middot; {{ f.fundCategory || 'OpenEnd' }} &middot; Launch {{ f.launchDate }}</div>
+                  <div class="text-caption text-medium-emphasis">{{ f.currencyCode }} &middot; {{ f.custodianBankName || 'No Custodian' }} &middot; {{ f.launchDate }}</div>
                 </td>
                 <td class="text-caption">
-                  <v-chip size="x-small" color="info" variant="tonal" class="mb-1">{{ f.fundType }}</v-chip>
-                  <div>Redemp: <strong>T+{{ f.defaultRedemptionPaymentDays }}</strong> &middot; NAV {{ f.navDecimalPrecision }}d / Unit {{ f.unitDecimalPlaces }}d</div>
+                  <v-chip size="x-small" color="info" variant="tonal" class="mb-1 font-weight-semibold">{{ f.fundType }}</v-chip>
+                  <div><strong>T+{{ f.defaultRedemptionPaymentDays }}</strong> &middot; {{ f.navDecimalPrecision }}d/{{ f.unitDecimalPlaces }}d</div>
                 </td>
                 <td class="text-caption">
-                  <div>{{ f.custodianBankName || '-' }}</div>
-                  <div class="text-medium-emphasis">{{ f.sinvestCode || '-' }}</div>
-                </td>
-                <td class="text-caption">
-                  <div>Mgmt {{ f.managementFeePct }}% / Cust {{ f.custodyFeePct }}%</div>
-                  <div class="text-medium-emphasis">Min Subs: {{ Number(f.minInitialSubscription).toLocaleString() }}</div>
+                  <div>Mgmt <strong>{{ f.managementFeePct }}%</strong> / Cust {{ f.custodyFeePct }}%</div>
+                  <div class="text-medium-emphasis">Min: {{ Number(f.minInitialSubscription).toLocaleString() }}</div>
                 </td>
                 <td>
-                  <v-chip v-if="f.isMultishareParent" size="x-small" color="primary" variant="tonal" class="me-1 mb-1">Multishare</v-chip>
-                  <v-chip v-if="f.isSyariah" size="x-small" color="success" variant="tonal" class="me-1 mb-1">Syariah</v-chip>
-                  <v-chip v-if="f.allowSwitching" size="x-small" color="info" variant="outlined" class="me-1 mb-1">Switch OK</v-chip>
-                  <v-chip v-if="f.isHighRiskInvestment" size="x-small" color="warning" variant="flat" class="me-1 mb-1">High Risk</v-chip>
-                  <v-chip v-if="f.isDormant" size="x-small" color="error" variant="tonal" class="mb-1">Dormant</v-chip>
+                  <div class="d-flex flex-wrap ga-1">
+                    <v-chip v-if="f.isMultishareParent" size="x-small" color="primary" variant="tonal">Multi</v-chip>
+                    <v-chip v-if="f.isSyariah" size="x-small" color="success" variant="tonal">Syariah</v-chip>
+                    <v-chip v-if="f.allowSwitching" size="x-small" color="info" variant="outlined">Switch</v-chip>
+                    <v-chip v-if="f.isHighRiskInvestment" size="x-small" color="warning" variant="flat">HighRisk</v-chip>
+                    <v-chip v-if="f.isDormant" size="x-small" color="error" variant="tonal">Dormant</v-chip>
+                  </div>
                 </td>
                 <td><ApprovalStatusChip :status="f.workflow.approvalStatus" :current-step="f.workflow.currentStepOrder" :total-steps="f.workflow.totalSteps" /></td>
                 <td>
                   <div class="d-flex align-center ga-1">
-                    <v-btn icon="mdi-eye-outline" size="x-small" variant="text" @click="openFundDetail(f)" />
-                    <v-btn v-if="f.workflow.isEditable" icon="mdi-pencil-outline" size="x-small" variant="text" @click="openEditFund(f)" />
+                    <v-tooltip text="View Full Specification">
+                      <template #activator="{ props: tp }"><v-btn v-bind="tp" icon="mdi-eye-outline" size="x-small" variant="text" @click="openFundDetail(f)" /></template>
+                    </v-tooltip>
+                    <v-tooltip v-if="f.workflow.isEditable" text="Edit Draft Fund">
+                      <template #activator="{ props: tp }"><v-btn v-bind="tp" icon="mdi-pencil-outline" size="x-small" variant="text" @click="openEditFund(f)" /></template>
+                    </v-tooltip>
                     <MiWorkflowActions :workflow="f.workflow" :endpoint-base="`/mi/funds/${f.id}/workflow`" @done="loadAll" @timeline="openTimeline" />
                   </div>
                 </td>
@@ -392,11 +452,11 @@ onMounted(loadAll)
           <div class="d-flex justify-end mb-3">
             <v-btn color="primary" prepend-icon="mdi-plus" @click="cashDialog = true">Add Fund Cash Account</v-btn>
           </div>
-          <v-table density="comfortable" class="border rounded">
+          <v-table density="comfortable" class="mi-data-table border rounded-lg">
             <thead><tr><th>Fund</th><th>Bank</th><th>Account Number</th><th>Account Name</th><th>Purpose</th><th>Flags</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               <tr v-for="c in cashAccounts" :key="c.id">
-                <td class="font-weight-bold">{{ c.fundCode }}</td>
+                <td class="font-weight-bold text-primary">{{ c.fundCode }}</td>
                 <td>{{ c.bankName }}</td>
                 <td class="font-weight-medium">{{ c.accountNumber }}</td>
                 <td>{{ c.accountName }}</td>
@@ -416,7 +476,7 @@ onMounted(loadAll)
           <div class="d-flex justify-end mb-3">
             <v-btn color="primary" prepend-icon="mdi-plus" @click="msDialog = true">Add Share Class Mapping</v-btn>
           </div>
-          <v-table density="comfortable" class="border rounded">
+          <v-table density="comfortable" class="mi-data-table border rounded-lg">
             <thead><tr><th>Effective Date</th><th>Parent Fund</th><th>Child Share Class Fund</th><th>Class Code</th><th>Ratio %</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               <tr v-for="m in multiShares" :key="m.id">
@@ -437,11 +497,11 @@ onMounted(loadAll)
             <div class="text-subtitle-1 font-weight-bold">Selling Agents &amp; Direct Sales ({{ agents.length }})</div>
             <v-btn size="small" color="primary" prepend-icon="mdi-plus" @click="agentDialog = true">Add Agent</v-btn>
           </div>
-          <v-table density="comfortable" class="mb-6 border rounded">
+          <v-table density="comfortable" class="mi-data-table mb-6 border rounded-lg">
             <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Contact</th><th>Bank Account</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               <tr v-for="a in agents" :key="a.id">
-                <td class="font-weight-bold">{{ a.agentCode }}</td>
+                <td class="font-weight-bold text-primary">{{ a.agentCode }}</td>
                 <td>{{ a.name }}</td>
                 <td><v-chip size="x-small" :color="a.agentType === 'APERD' ? 'warning' : 'success'" variant="tonal">{{ a.agentType }}</v-chip></td>
                 <td class="text-caption">{{ a.email || '-' }} / {{ a.phone || '-' }}</td>
@@ -456,7 +516,7 @@ onMounted(loadAll)
             <div class="text-subtitle-1 font-weight-bold">Agent Sharing Fee Rules ({{ agentFees.length }})</div>
             <v-btn size="small" color="primary" prepend-icon="mdi-plus" @click="feeDialog = true">Add Agent Fee Rule</v-btn>
           </div>
-          <v-table density="comfortable" class="border rounded">
+          <v-table density="comfortable" class="mi-data-table border rounded-lg">
             <thead><tr><th>Effective</th><th>Agent</th><th>Fund</th><th>Fee Type</th><th>Share %</th><th>Channel</th><th>Status</th></tr></thead>
             <tbody>
               <tr v-for="af in agentFees" :key="af.id">
@@ -474,22 +534,38 @@ onMounted(loadAll)
       </v-window>
     </v-card>
 
-    <!-- Complex 4-Tab Mutual Fund Create / Edit Dialog -->
-    <v-dialog v-model="fundDialog" max-width="980" scrollable persistent>
-      <v-card>
-        <v-card-title class="d-flex justify-space-between align-center pt-4 px-5">
-          <span class="text-h6 font-weight-bold">{{ editingFundId ? 'Edit Draft Mutual Fund' : 'New Mutual Fund (Full Specification)' }}</span>
+    <!-- Professional 4-Tab Mutual Fund Create / Edit Dialog -->
+    <v-dialog v-model="fundDialog" max-width="1060" scrollable persistent>
+      <v-card class="rounded-lg overflow-hidden">
+        <!-- Sticky Header -->
+        <div class="mi-dialog-header d-flex align-center justify-space-between">
+          <div class="d-flex align-center ga-3">
+            <v-avatar color="primary" variant="tonal" rounded="lg" size="40">
+              <v-icon>mdi-briefcase-variant-outline</v-icon>
+            </v-avatar>
+            <div>
+              <div class="text-h6 font-weight-bold" style="line-height: 1.2">
+                {{ editingFundId ? 'Edit Draft Mutual Fund' : 'Create Mutual Fund Master' }}
+              </div>
+              <div class="text-caption text-medium-emphasis">
+                Step {{ fundTabIndex + 1 }} of 4 &mdash; Structured regulatory, fee, rounding, threshold &amp; operational parameters
+              </div>
+            </div>
+          </div>
           <v-btn icon="mdi-close" size="small" variant="text" @click="fundDialog = false" />
-        </v-card-title>
-        <v-tabs v-model="fundDialogTab" color="primary" class="px-5 border-b">
-          <v-tab value="core" prepend-icon="mdi-card-text-outline">1. Core &amp; Regulatory</v-tab>
-          <v-tab value="fees" prepend-icon="mdi-percent-outline">2. Fees, Rounding &amp; T+N</v-tab>
-          <v-tab value="limits" prepend-icon="mdi-shield-alert-outline">3. Transaction Limits</v-tab>
-          <v-tab value="flags" prepend-icon="mdi-toggle-switch-outline">4. Flags &amp; Remarks</v-tab>
+        </div>
+
+        <!-- Tab Navigation -->
+        <v-tabs v-model="fundDialogTab" color="primary" class="mi-dialog-tabs" show-arrows>
+          <v-tab value="core" prepend-icon="mdi-card-text-outline">1. Core &amp; Legal</v-tab>
+          <v-tab value="fees" prepend-icon="mdi-percent-outline">2. Fees &amp; T+N</v-tab>
+          <v-tab value="limits" prepend-icon="mdi-shield-alert-outline">3. Limits</v-tab>
+          <v-tab value="flags" prepend-icon="mdi-toggle-switch-outline">4. Flags &amp; Notes</v-tab>
         </v-tabs>
 
-        <v-card-text class="px-5 pt-4">
-          <v-alert v-if="fundFormError" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="fundFormError = ''">
+        <!-- Scrollable Body Canvas -->
+        <v-card-text class="mi-dialog-body" style="max-height: 68vh">
+          <v-alert v-if="fundFormError" type="error" variant="tonal" density="comfortable" class="mb-4" closable @click:close="fundFormError = ''">
             {{ fundFormError }}
           </v-alert>
 
@@ -497,253 +573,410 @@ onMounted(loadAll)
             <v-window v-model="fundDialogTab">
               <!-- TAB 1: Core & Regulatory -->
               <v-window-item value="core">
-                <v-row dense>
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model="fundForm.fundCode" label="Fund Code *" :rules="[reqRule('Fund Code')]" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="6">
-                    <v-text-field v-model="fundForm.fundName" label="Fund Name *" :rules="[reqRule('Fund Name')]" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="3">
-                    <v-select v-model="fundForm.currencyId" :items="currencies" item-title="code" item-value="id" label="Currency *" :rules="[reqRule('Currency')]" variant="outlined" density="compact" />
-                  </v-col>
+                <div class="mi-section-card">
+                  <div class="mi-section-title">
+                    <div class="mi-section-title-left">
+                      <span class="mi-section-icon"><v-icon size="16">mdi-tag-outline</v-icon></span>
+                      <span>Basic Identity &amp; Classification</span>
+                    </div>
+                    <span class="text-caption text-medium-emphasis">Fields marked * are mandatory</span>
+                  </div>
+                  <v-row>
+                    <v-col cols="12" md="3">
+                      <v-text-field v-model="fundForm.fundCode" label="Fund Code *" :rules="[reqRule('Fund Code')]" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="6">
+                      <v-text-field v-model="fundForm.fundName" label="Fund Official Name *" :rules="[reqRule('Fund Name')]" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="3">
+                      <v-select v-model="fundForm.currencyId" :items="currencies" item-title="code" item-value="id" label="Currency *" :rules="[reqRule('Currency')]" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="4">
+                      <v-select v-model="fundForm.fundType" :items="['Equity','FixedIncome','MoneyMarket','Balanced','Protected','Syariah','ETF','KPD']" label="Fund Type *" :rules="[reqRule('Fund Type')]" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="4">
+                      <v-select v-model="fundForm.fundCategory" :items="['OpenEnd','CloseEnd','RDPT','ETF','KPD','DINFRA']" label="Fund Category" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="4">
+                      <v-select v-model="fundForm.fundTypeInternal" :items="['Retail','Institutional','Private','MultiShare']" label="Internal Classification" variant="outlined" density="compact" />
+                    </v-col>
+                  </v-row>
+                </div>
 
-                  <v-col cols="12" md="4">
-                    <v-select v-model="fundForm.fundType" :items="['Equity','FixedIncome','MoneyMarket','Balanced','Protected','Syariah','ETF','KPD']" label="Fund Type *" :rules="[reqRule('Fund Type')]" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="4">
-                    <v-select v-model="fundForm.fundCategory" :items="['OpenEnd','CloseEnd','RDPT','ETF','KPD','DINFRA']" label="Fund Category" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="4">
-                    <v-select v-model="fundForm.fundTypeInternal" :items="['Retail','Institutional','Private','MultiShare']" label="Internal Classification" variant="outlined" density="compact" />
-                  </v-col>
+                <div class="mi-section-card">
+                  <div class="mi-section-title">
+                    <div class="mi-section-title-left">
+                      <span class="mi-section-icon"><v-icon size="16">mdi-bank-outline</v-icon></span>
+                      <span>Custodian, Safekeeping &amp; Regulatory Identifiers</span>
+                    </div>
+                  </div>
+                  <v-row>
+                    <v-col cols="12" md="4">
+                      <v-select v-model="fundForm.custodianBankId" :items="banks" item-title="name" item-value="id" label="Custodian Bank" clearable variant="outlined" density="compact" @update:model-value="fundForm.custodianBankBranchId = null" />
+                    </v-col>
+                    <v-col cols="12" md="4">
+                      <v-select v-model="fundForm.custodianBankBranchId" :items="filteredCustodianBranches" item-title="name" item-value="id" label="Custodian Branch" clearable variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="4">
+                      <v-text-field v-model="fundForm.safekeepingAccountNo" label="Safekeeping Account No" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="3">
+                      <v-text-field v-model="fundForm.sinvestCode" label="S-INVEST Code" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="3">
+                      <v-text-field v-model="fundForm.fundSid" label="Fund SID (KSEI)" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="3">
+                      <v-text-field v-model="fundForm.isinCode" label="ISIN Code (ISO 6166)" :rules="[isinRule]" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="3">
+                      <v-text-field v-model="fundForm.bloombergCode" label="Bloomberg Ticker" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="3">
+                      <v-text-field v-model="fundForm.internalCode" label="Internal Code" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="3">
+                      <v-text-field v-model="fundForm.npwp" label="Fund NPWP (15/16 digits)" :rules="[npwpRule]" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="3">
+                      <v-text-field v-model="fundForm.ojkLetterNo" label="OJK Effective Letter No" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12" md="3">
+                      <v-text-field v-model.number="fundForm.maxUnits" type="number" label="Max Unit Penyertaan" :rules="[nonNegRule]" variant="outlined" density="compact" />
+                    </v-col>
+                    <v-col cols="12">
+                      <v-text-field v-model="fundForm.nkpdName" label="NKPD / Prospectus Official Name" variant="outlined" density="compact" hide-details="auto" />
+                    </v-col>
+                  </v-row>
+                </div>
 
-                  <v-col cols="12" md="4">
-                    <v-select v-model="fundForm.custodianBankId" :items="banks" item-title="name" item-value="id" label="Custodian Bank" clearable variant="outlined" density="compact" @update:model-value="fundForm.custodianBankBranchId = null" />
-                  </v-col>
-                  <v-col cols="12" md="4">
-                    <v-select v-model="fundForm.custodianBankBranchId" :items="filteredCustodianBranches" item-title="name" item-value="id" label="Custodian Branch" clearable variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="4">
-                    <v-text-field v-model="fundForm.safekeepingAccountNo" label="Safekeeping Account No" variant="outlined" density="compact" />
-                  </v-col>
-
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model="fundForm.sinvestCode" label="S-INVEST Code" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model="fundForm.fundSid" label="Fund SID (KSEI)" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model="fundForm.isinCode" label="ISIN Code (12-char)" :rules="[isinRule]" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model="fundForm.bloombergCode" label="Bloomberg Ticker" variant="outlined" density="compact" />
-                  </v-col>
-
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model="fundForm.internalCode" label="Internal Code" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model="fundForm.npwp" label="Fund NPWP (15/16 digits)" :rules="[npwpRule]" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model="fundForm.ojkLetterNo" label="OJK Effective Letter No" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model.number="fundForm.maxUnits" type="number" label="Max Units Limit" :rules="[nonNegRule]" variant="outlined" density="compact" />
-                  </v-col>
-
-                  <v-col cols="12" md="12">
-                    <v-text-field v-model="fundForm.nkpdName" label="NKPD / Prospectus Official Name" variant="outlined" density="compact" />
-                  </v-col>
-
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model="fundForm.issueDate" type="date" label="Issue Date" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model="fundForm.effectiveDate" type="date" label="OJK Effective Date" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model="fundForm.launchDate" type="date" label="Launch Date *" :rules="[reqRule('Launch Date')]" variant="outlined" density="compact" />
-                  </v-col>
-                  <v-col cols="12" md="3">
-                    <v-text-field v-model="fundForm.maturityDate" type="date" :label="fundForm.fundType === 'Protected' ? 'Maturity Date *' : 'Maturity Date'" :rules="[maturityRule]" variant="outlined" density="compact" />
-                  </v-col>
-                </v-row>
+                <div class="mi-section-card">
+                  <div class="mi-section-title">
+                    <div class="mi-section-title-left">
+                      <span class="mi-section-icon"><v-icon size="16">mdi-calendar-range</v-icon></span>
+                      <span>Lifecycle &amp; Regulatory Dates</span>
+                    </div>
+                  </div>
+                  <v-row>
+                    <v-col cols="12" sm="6" md="3"><v-text-field v-model="fundForm.issueDate" type="date" label="Issue Date" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" sm="6" md="3"><v-text-field v-model="fundForm.effectiveDate" type="date" label="OJK Effective Date" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" sm="6" md="3"><v-text-field v-model="fundForm.launchDate" type="date" label="Launch Date *" :rules="[reqRule('Launch Date')]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" sm="6" md="3"><v-text-field v-model="fundForm.maturityDate" type="date" :label="fundForm.fundType === 'Protected' ? 'Maturity Date *' : 'Maturity Date'" :rules="[maturityRule]" variant="outlined" density="compact" /></v-col>
+                  </v-row>
+                </div>
               </v-window-item>
 
               <!-- TAB 2: Fees, Rounding & T+N -->
               <v-window-item value="fees">
-                <div class="text-subtitle-2 font-weight-bold text-primary mb-2">Annual Fund Fees &amp; Calculation Method</div>
-                <v-row dense>
-                  <v-col cols="12" md="3"><v-text-field v-model.number="fundForm.managementFeePct" type="number" step="0.01" label="Mgmt Fee % p.a *" :rules="[pctRule]" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="3"><v-text-field v-model.number="fundForm.custodyFeePct" type="number" step="0.01" label="Custody Fee % p.a *" :rules="[pctRule]" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="3"><v-select v-model="fundForm.managementFeeMethod" :items="['DailyNav','AverageNav','Tiered']" label="Mgmt Fee Method" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="3"><v-select v-model="fundForm.sharingFeeCalculation" :items="['DailyAum','MonthlyAum','NetFee']" label="Sharing Fee Calc" variant="outlined" density="compact" /></v-col>
-                </v-row>
+                <div class="mi-section-card">
+                  <div class="mi-section-title">
+                    <div class="mi-section-title-left">
+                      <span class="mi-section-icon"><v-icon size="16">mdi-cash-multiple</v-icon></span>
+                      <span>Annual Fund Fees &amp; Calculation Basis</span>
+                    </div>
+                  </div>
+                  <v-row>
+                    <v-col cols="12" sm="6" md="3"><v-text-field v-model.number="fundForm.managementFeePct" type="number" step="0.01" suffix="%" label="Management Fee p.a *" :rules="[pctRule]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" sm="6" md="3"><v-text-field v-model.number="fundForm.custodyFeePct" type="number" step="0.01" suffix="%" label="Custody Fee p.a *" :rules="[pctRule]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" sm="6" md="3"><v-select v-model="fundForm.managementFeeMethod" :items="['DailyNav','AverageNav','Tiered']" label="Mgmt Fee Method" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" sm="6" md="3"><v-select v-model="fundForm.sharingFeeCalculation" :items="['DailyAum','MonthlyAum','NetFee']" label="Sharing Fee Calc" variant="outlined" density="compact" /></v-col>
+                  </v-row>
+                </div>
 
-                <div class="text-subtitle-2 font-weight-bold text-primary mt-3 mb-2">Investor Transaction Fee Caps vs Defaults</div>
-                <v-row dense>
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.maxSubscriptionFeePct" type="number" step="0.01" label="Max Subscription Fee %" :rules="[pctRule]" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.maxRedemptionFeePct" type="number" step="0.01" label="Max Redemption Fee %" :rules="[pctRule]" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.maxSwitchingFeePct" type="number" step="0.01" label="Max Switching Fee %" :rules="[pctRule]" variant="outlined" density="compact" /></v-col>
+                <div class="mi-section-card">
+                  <div class="mi-section-title">
+                    <div class="mi-section-title-left">
+                      <span class="mi-section-icon"><v-icon size="16">mdi-percent-outline</v-icon></span>
+                      <span>Investor Transaction Fee Caps vs Defaults</span>
+                    </div>
+                    <span class="text-caption text-medium-emphasis">Default fee cannot exceed maximum cap</span>
+                  </div>
+                  <v-row>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.maxSubscriptionFeePct" type="number" step="0.01" suffix="%" label="Max Subscription Fee" :rules="[pctRule]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.maxRedemptionFeePct" type="number" step="0.01" suffix="%" label="Max Redemption Fee" :rules="[pctRule]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.maxSwitchingFeePct" type="number" step="0.01" suffix="%" label="Max Switching Fee" :rules="[pctRule]" variant="outlined" density="compact" /></v-col>
 
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.defaultSubscriptionFeePct" type="number" step="0.01" label="Default Subscription Fee %" :rules="[pctRule, (v:any) => !fundForm.maxSubscriptionFeePct || Number(v) <= fundForm.maxSubscriptionFeePct || 'Exceeds Max Subs Fee']" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.defaultRedemptionFeePct" type="number" step="0.01" label="Default Redemption Fee %" :rules="[pctRule, (v:any) => !fundForm.maxRedemptionFeePct || Number(v) <= fundForm.maxRedemptionFeePct || 'Exceeds Max Redemp Fee']" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.defaultSwitchingFeePct" type="number" step="0.01" label="Default Switching Fee %" :rules="[pctRule, (v:any) => !fundForm.maxSwitchingFeePct || Number(v) <= fundForm.maxSwitchingFeePct || 'Exceeds Max Switch Fee']" variant="outlined" density="compact" /></v-col>
-                </v-row>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.defaultSubscriptionFeePct" type="number" step="0.01" suffix="%" label="Default Subscription Fee" :rules="[pctRule, (v:any) => !fundForm.maxSubscriptionFeePct || Number(v) <= fundForm.maxSubscriptionFeePct || 'Exceeds Max Subs Fee']" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.defaultRedemptionFeePct" type="number" step="0.01" suffix="%" label="Default Redemption Fee" :rules="[pctRule, (v:any) => !fundForm.maxRedemptionFeePct || Number(v) <= fundForm.maxRedemptionFeePct || 'Exceeds Max Redemp Fee']" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.defaultSwitchingFeePct" type="number" step="0.01" suffix="%" label="Default Switching Fee" :rules="[pctRule, (v:any) => !fundForm.maxSwitchingFeePct || Number(v) <= fundForm.maxSwitchingFeePct || 'Exceeds Max Switch Fee']" variant="outlined" density="compact" /></v-col>
+                  </v-row>
+                </div>
 
-                <div class="text-subtitle-2 font-weight-bold text-primary mt-3 mb-2">Settlement (T+N) &amp; Rounding Precision</div>
-                <v-row dense>
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.defaultRedemptionPaymentDays" type="number" label="Redemption Payment Days (T+N) *" :rules="[tPlusRule]" variant="outlined" density="compact" hint="Skips weekends & MST_MarketHoliday" persistent-hint /></v-col>
-                  <v-col cols="12" md="2"><v-select v-model="fundForm.navRoundingMode" :items="['HalfUp','RoundDown','RoundUp']" label="NAV Rounding" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="2"><v-text-field v-model.number="fundForm.navDecimalPrecision" type="number" label="NAV Decimals" :rules="[precisionRule]" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="2"><v-select v-model="fundForm.unitRoundingMode" :items="['HalfUp','RoundDown','RoundUp']" label="Unit Rounding" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="2"><v-text-field v-model.number="fundForm.unitDecimalPlaces" type="number" label="Unit Decimals" :rules="[precisionRule]" variant="outlined" density="compact" /></v-col>
-                </v-row>
+                <div class="mi-section-card">
+                  <div class="mi-section-title">
+                    <div class="mi-section-title-left">
+                      <span class="mi-section-icon"><v-icon size="16">mdi-calculator-variant-outline</v-icon></span>
+                      <span>Settlement Cycle (T+N) &amp; Precision Rounding</span>
+                    </div>
+                  </div>
+                  <v-row>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.defaultRedemptionPaymentDays" type="number" prefix="T +" label="Redemption Settlement Days *" :rules="[tPlusRule]" variant="outlined" density="compact" hint="Auto-skips weekends & MST_MarketHoliday" persistent-hint /></v-col>
+                    <v-col cols="6" md="4"><v-select v-model="fundForm.navRoundingMode" :items="['HalfUp','RoundDown','RoundUp']" label="NAV Rounding Mode" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="6" md="4"><v-select v-model="fundForm.unitRoundingMode" :items="['HalfUp','RoundDown','RoundUp']" label="Unit Rounding Mode" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="6" md="6"><v-text-field v-model.number="fundForm.navDecimalPrecision" type="number" label="NAV Decimal Precision (2-10)" :rules="[precisionRule]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="6" md="6"><v-text-field v-model.number="fundForm.unitDecimalPlaces" type="number" label="Unit Decimal Places (2-10)" :rules="[precisionRule]" variant="outlined" density="compact" /></v-col>
+                  </v-row>
+                </div>
               </v-window-item>
 
               <!-- TAB 3: Transaction Limits -->
               <v-window-item value="limits">
-                <v-alert type="info" variant="tonal" density="compact" class="mb-3">
-                  Transactions breaching these limits automatically raise a <strong>High-Risk / Threshold Breach</strong> flag on Unit Registry transactions for Compliance review.
+                <v-alert type="info" variant="tonal" density="compact" class="mb-4 rounded-lg">
+                  Breaching these thresholds automatically flags Unit Registry transactions as <strong>High-Risk / Threshold Breach</strong> for Compliance review without losing draft entries.
                 </v-alert>
-                <v-row dense>
-                  <v-col cols="12" md="6"><v-text-field v-model.number="fundForm.minInitialSubscription" type="number" label="Min Initial Subscription (MinSubs)" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="6"><v-text-field v-model.number="fundForm.minSubsequentSubscription" type="number" label="Min Subsequent Top-Up (SubsequentAmount)" :rules="[nonNegRule, subsequentRule]" variant="outlined" density="compact" /></v-col>
 
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.minRedemptionAmount" type="number" label="Min Redemption Amount" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.minRemainingBalanceUnits" type="number" step="0.0001" label="Min Remaining Balance (Units)" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.minRemainingBalanceAmount" type="number" label="Min Remaining Balance (Amount)" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
+                <div class="mi-section-card">
+                  <div class="mi-section-title">
+                    <div class="mi-section-title-left">
+                      <span class="mi-section-icon"><v-icon size="16">mdi-arrow-down-bold-circle-outline</v-icon></span>
+                      <span>Subscription Minimums</span>
+                    </div>
+                  </div>
+                  <v-row>
+                    <v-col cols="12" md="6"><v-text-field v-model.number="fundForm.minInitialSubscription" type="number" label="Min Initial Subscription (MinSubs)" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" md="6"><v-text-field v-model.number="fundForm.minSubsequentSubscription" type="number" label="Min Subsequent Top-Up (SubsequentAmount)" :rules="[nonNegRule, subsequentRule]" variant="outlined" density="compact" /></v-col>
+                  </v-row>
+                </div>
 
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.maxRedemptionPerDayPct" type="number" step="0.1" label="Max Redemp / Day (% AUM)" :rules="[pctRule]" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.maxRedemptionPerDayAmount" type="number" label="Max Redemp / Day (Amount)" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.maxSwitchingPerDayAmount" type="number" label="Max Switching / Day (Amount)" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
+                <div class="mi-section-card">
+                  <div class="mi-section-title">
+                    <div class="mi-section-title-left">
+                      <span class="mi-section-icon"><v-icon size="16">mdi-arrow-up-bold-circle-outline</v-icon></span>
+                      <span>Redemption Thresholds &amp; Daily Liquidity Caps</span>
+                    </div>
+                  </div>
+                  <v-row>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.minRedemptionAmount" type="number" label="Min Redemption Amount" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.minRemainingBalanceUnits" type="number" step="0.0001" label="Min Remaining Balance (Units)" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.minRemainingBalanceAmount" type="number" label="Min Remaining Balance (Amount)" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" md="6"><v-text-field v-model.number="fundForm.maxRedemptionPerDayPct" type="number" step="0.1" suffix="%" label="Max Redemption / Day (% AUM)" :rules="[pctRule]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" md="6"><v-text-field v-model.number="fundForm.maxRedemptionPerDayAmount" type="number" label="Max Redemption / Day (Nominal)" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
+                  </v-row>
+                </div>
 
-                  <v-col cols="12" md="6"><v-text-field v-model.number="fundForm.minSwitchOutAmount" type="number" label="Min Switch Out Amount" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
-                  <v-col cols="12" md="6"><v-text-field v-model.number="fundForm.minSwitchInAmount" type="number" label="Min Switch In Amount" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
-                </v-row>
+                <div class="mi-section-card">
+                  <div class="mi-section-title">
+                    <div class="mi-section-title-left">
+                      <span class="mi-section-icon"><v-icon size="16">mdi-swap-horizontal-circle-outline</v-icon></span>
+                      <span>Switching Limits</span>
+                    </div>
+                  </div>
+                  <v-row>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.minSwitchOutAmount" type="number" label="Min Switch Out Amount" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.minSwitchInAmount" type="number" label="Min Switch In Amount" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
+                    <v-col cols="12" md="4"><v-text-field v-model.number="fundForm.maxSwitchingPerDayAmount" type="number" label="Max Switching / Day (Nominal)" :rules="[nonNegRule]" variant="outlined" density="compact" /></v-col>
+                  </v-row>
+                </div>
               </v-window-item>
 
               <!-- TAB 4: Operational Flags -->
               <v-window-item value="flags">
-                <v-row dense>
-                  <v-col cols="12" sm="6" md="4"><v-switch v-model="fundForm.allowSwitching" label="Allow Switching (BitAllowSwitching)" color="primary" hide-details /></v-col>
-                  <v-col cols="12" sm="6" md="4"><v-switch v-model="fundForm.needRecon" label="Require Custodian Recon (BitNeedRecon)" color="primary" hide-details /></v-col>
-                  <v-col cols="12" sm="6" md="4"><v-switch v-model="fundForm.isMultishareParent" label="Multishare Parent Fund" color="primary" hide-details /></v-col>
-                  <v-col cols="12" sm="6" md="4"><v-switch v-model="fundForm.isSyariah" label="Syariah Compliant Fund" color="success" hide-details /></v-col>
-                  <v-col cols="12" sm="6" md="4"><v-switch v-model="fundForm.useSinvestFee" label="Use S-INVEST Fee (BitSinvestFee)" color="info" hide-details /></v-col>
-                  <v-col cols="12" sm="6" md="4"><v-switch v-model="fundForm.useInternalClosePrice" label="Use Internal Close Price" color="info" hide-details /></v-col>
-                  <v-col cols="12" sm="6" md="4"><v-switch v-model="fundForm.isHighRiskInvestment" label="High-Risk Investment (Flag)" color="warning" hide-details /></v-col>
-                  <v-col cols="12" sm="6" md="4"><v-switch v-model="fundForm.isNonWht" label="Non-WHT Tax Exempt" color="secondary" hide-details /></v-col>
-                  <v-col cols="12" sm="6" md="4"><v-switch v-model="fundForm.isDormant" label="Dormant (Blocks Transactions)" color="error" hide-details /></v-col>
-                </v-row>
-                <v-textarea v-model="fundForm.description" label="Fund Description / Prospectus Remarks" rows="3" variant="outlined" density="compact" class="mt-4" />
-                <v-switch v-model="fundForm.submitImmediately" label="Submit immediately to Approval Workflow" color="primary" hide-details />
+                <div class="mi-section-card">
+                  <div class="mi-section-title">
+                    <div class="mi-section-title-left">
+                      <span class="mi-section-icon"><v-icon size="16">mdi-toggle-switch-outline</v-icon></span>
+                      <span>Operational &amp; Compliance Behavior Flags</span>
+                    </div>
+                  </div>
+                  <v-row dense>
+                    <v-col cols="12" sm="6" md="4">
+                      <div class="mi-flag-tile">
+                        <div><div class="text-body-2 font-weight-semibold">Allow Switching</div><div class="text-caption text-medium-emphasis">Permits Switch Out/In</div></div>
+                        <v-switch v-model="fundForm.allowSwitching" color="primary" density="compact" hide-details />
+                      </div>
+                    </v-col>
+                    <v-col cols="12" sm="6" md="4">
+                      <div class="mi-flag-tile">
+                        <div><div class="text-body-2 font-weight-semibold">Custodian Recon</div><div class="text-caption text-medium-emphasis">Mandatory EOD TB Recon</div></div>
+                        <v-switch v-model="fundForm.needRecon" color="primary" density="compact" hide-details />
+                      </div>
+                    </v-col>
+                    <v-col cols="12" sm="6" md="4">
+                      <div class="mi-flag-tile">
+                        <div><div class="text-body-2 font-weight-semibold">Multishare Parent</div><div class="text-caption text-medium-emphasis">Parent share-class fund</div></div>
+                        <v-switch v-model="fundForm.isMultishareParent" color="primary" density="compact" hide-details />
+                      </div>
+                    </v-col>
+                    <v-col cols="12" sm="6" md="4">
+                      <div class="mi-flag-tile">
+                        <div><div class="text-body-2 font-weight-semibold">Syariah Compliant</div><div class="text-caption text-medium-emphasis">Enforces DES Syariah list</div></div>
+                        <v-switch v-model="fundForm.isSyariah" color="success" density="compact" hide-details />
+                      </div>
+                    </v-col>
+                    <v-col cols="12" sm="6" md="4">
+                      <div class="mi-flag-tile">
+                        <div><div class="text-body-2 font-weight-semibold">Use S-INVEST Fee</div><div class="text-caption text-medium-emphasis">Fee sourced from S-INVEST</div></div>
+                        <v-switch v-model="fundForm.useSinvestFee" color="info" density="compact" hide-details />
+                      </div>
+                    </v-col>
+                    <v-col cols="12" sm="6" md="4">
+                      <div class="mi-flag-tile">
+                        <div><div class="text-body-2 font-weight-semibold">Internal Close Price</div><div class="text-caption text-medium-emphasis">Override market pricing</div></div>
+                        <v-switch v-model="fundForm.useInternalClosePrice" color="info" density="compact" hide-details />
+                      </div>
+                    </v-col>
+                    <v-col cols="12" sm="6" md="4">
+                      <div class="mi-flag-tile">
+                        <div><div class="text-body-2 font-weight-semibold">High-Risk Investment</div><div class="text-caption text-medium-emphasis">Flags compliance alert</div></div>
+                        <v-switch v-model="fundForm.isHighRiskInvestment" color="warning" density="compact" hide-details />
+                      </div>
+                    </v-col>
+                    <v-col cols="12" sm="6" md="4">
+                      <div class="mi-flag-tile">
+                        <div><div class="text-body-2 font-weight-semibold">Non-WHT Exempt</div><div class="text-caption text-medium-emphasis">Withholding tax exempt</div></div>
+                        <v-switch v-model="fundForm.isNonWht" color="secondary" density="compact" hide-details />
+                      </div>
+                    </v-col>
+                    <v-col cols="12" sm="6" md="4">
+                      <div class="mi-flag-tile">
+                        <div><div class="text-body-2 font-weight-semibold text-error">Dormant Fund</div><div class="text-caption text-medium-emphasis">Blocks all new transactions</div></div>
+                        <v-switch v-model="fundForm.isDormant" color="error" density="compact" hide-details />
+                      </div>
+                    </v-col>
+                  </v-row>
+                </div>
+
+                <div class="mi-section-card">
+                  <div class="mi-section-title">
+                    <div class="mi-section-title-left">
+                      <span class="mi-section-icon"><v-icon size="16">mdi-note-text-outline</v-icon></span>
+                      <span>Prospectus Remarks &amp; Workflow Submission</span>
+                    </div>
+                  </div>
+                  <v-textarea v-model="fundForm.description" label="Fund Description / Prospectus Summary" rows="3" variant="outlined" density="compact" />
+                  <v-switch v-model="fundForm.submitImmediately" label="Submit immediately into Approval Workflow upon save" color="primary" hide-details />
+                </div>
               </v-window-item>
             </v-window>
           </v-form>
         </v-card-text>
-        <v-card-actions class="px-5 pb-4">
-          <v-spacer />
-          <v-btn variant="text" @click="fundDialog = false">Cancel</v-btn>
-          <v-btn color="primary" variant="flat" :loading="saving" @click="saveFund">{{ editingFundId ? 'Update Draft Fund' : 'Save Mutual Fund' }}</v-btn>
+
+        <!-- Sticky Footer with Step Navigation -->
+        <v-card-actions class="mi-dialog-footer d-flex justify-space-between align-center">
+          <div class="d-flex ga-2">
+            <v-btn variant="outlined" prepend-icon="mdi-chevron-left" :disabled="fundTabIndex === 0" @click="prevFundTab">Previous</v-btn>
+            <v-btn v-if="fundTabIndex < fundTabOrder.length - 1" variant="tonal" color="primary" append-icon="mdi-chevron-right" @click="nextFundTab">Next Section</v-btn>
+          </div>
+          <div class="d-flex ga-2">
+            <v-btn variant="text" @click="fundDialog = false">Cancel</v-btn>
+            <v-btn color="primary" variant="flat" prepend-icon="mdi-content-save-outline" :loading="saving" @click="saveFund">
+              {{ editingFundId ? 'Update Draft Fund' : 'Save Mutual Fund' }}
+            </v-btn>
+          </div>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
-    <!-- Fund Detail Dialog -->
-    <v-dialog v-model="detailDialog" max-width="820" scrollable>
-      <v-card v-if="selectedFund">
-        <v-card-title class="d-flex justify-space-between align-center pt-4 px-5">
+    <!-- Polished Fund Detail Dialog -->
+    <v-dialog v-model="detailDialog" max-width="860" scrollable>
+      <v-card v-if="selectedFund" class="rounded-lg overflow-hidden">
+        <div class="mi-dialog-header d-flex justify-space-between align-center">
           <div>
-            <span class="font-weight-bold text-primary">{{ selectedFund.fundCode }}</span> &mdash; {{ selectedFund.fundName }}
+            <div class="d-flex align-center ga-2">
+              <span class="text-h6 font-weight-bold text-primary">{{ selectedFund.fundCode }}</span>
+              <v-chip size="x-small" color="info" variant="tonal">{{ selectedFund.fundType }}</v-chip>
+              <ApprovalStatusChip :status="selectedFund.workflow.approvalStatus" :current-step="selectedFund.workflow.currentStepOrder" :total-steps="selectedFund.workflow.totalSteps" />
+            </div>
+            <div class="text-body-2 text-medium-emphasis mt-1">{{ selectedFund.fundName }}</div>
           </div>
           <v-btn icon="mdi-close" size="small" variant="text" @click="detailDialog = false" />
-        </v-card-title>
-        <v-card-text class="px-5">
-          <v-row dense class="text-body-2">
-            <v-col cols="6" md="4"><strong>Category / Type:</strong> {{ selectedFund.fundCategory || '-' }} / {{ selectedFund.fundType }}</v-col>
-            <v-col cols="6" md="4"><strong>S-INVEST / ISIN:</strong> {{ selectedFund.sinvestCode || '-' }} / {{ selectedFund.isinCode || '-' }}</v-col>
-            <v-col cols="6" md="4"><strong>NPWP / OJK Letter:</strong> {{ selectedFund.npwp || '-' }} / {{ selectedFund.ojkLetterNo || '-' }}</v-col>
-            <v-col cols="6" md="4"><strong>Launch / Maturity:</strong> {{ selectedFund.launchDate }} / {{ selectedFund.maturityDate || 'Open-End' }}</v-col>
-            <v-col cols="6" md="4"><strong>Settlement / Rounding:</strong> T+{{ selectedFund.defaultRedemptionPaymentDays }} ({{ selectedFund.navRoundingMode }} {{ selectedFund.navDecimalPrecision }}d / {{ selectedFund.unitRoundingMode }} {{ selectedFund.unitDecimalPlaces }}d)</v-col>
-            <v-col cols="6" md="4"><strong>Max Units:</strong> {{ selectedFund.maxUnits ? Number(selectedFund.maxUnits).toLocaleString() : 'Unlimited' }}</v-col>
-            <v-col cols="12"><v-divider class="my-2" /></v-col>
-            <v-col cols="6" md="4"><strong>Min Initial Subs:</strong> {{ Number(selectedFund.minInitialSubscription).toLocaleString() }}</v-col>
-            <v-col cols="6" md="4"><strong>Min Subsequent:</strong> {{ Number(selectedFund.minSubsequentSubscription).toLocaleString() }}</v-col>
-            <v-col cols="6" md="4"><strong>Min Redemp Amt:</strong> {{ Number(selectedFund.minRedemptionAmount).toLocaleString() }}</v-col>
-            <v-col cols="6" md="4"><strong>Min Rem Balance:</strong> {{ selectedFund.minRemainingBalanceUnits }} units / {{ Number(selectedFund.minRemainingBalanceAmount).toLocaleString() }}</v-col>
-            <v-col cols="6" md="4"><strong>Min Switch Out / In:</strong> {{ Number(selectedFund.minSwitchOutAmount).toLocaleString() }} / {{ Number(selectedFund.minSwitchInAmount).toLocaleString() }}</v-col>
-            <v-col cols="6" md="4"><strong>Max Redemp/Day:</strong> {{ selectedFund.maxRedemptionPerDayPct ?? '-' }}% / {{ selectedFund.maxRedemptionPerDayAmount ? Number(selectedFund.maxRedemptionPerDayAmount).toLocaleString() : '-' }}</v-col>
-          </v-row>
+        </div>
+        <v-card-text class="mi-dialog-body">
+          <div class="mi-section-card">
+            <div class="mi-section-title"><div class="mi-section-title-left"><span class="mi-section-icon"><v-icon size="16">mdi-file-certificate-outline</v-icon></span><span>Regulatory &amp; Custodian</span></div></div>
+            <v-row>
+              <v-col cols="6" md="4"><div class="mi-kv-label">Category / Internal</div><div class="mi-kv-value">{{ selectedFund.fundCategory || '-' }} / {{ selectedFund.fundTypeInternal || '-' }}</div></v-col>
+              <v-col cols="6" md="4"><div class="mi-kv-label">S-INVEST / ISIN</div><div class="mi-kv-value">{{ selectedFund.sinvestCode || '-' }} / {{ selectedFund.isinCode || '-' }}</div></v-col>
+              <v-col cols="6" md="4"><div class="mi-kv-label">NPWP / OJK Letter</div><div class="mi-kv-value">{{ selectedFund.npwp || '-' }} / {{ selectedFund.ojkLetterNo || '-' }}</div></v-col>
+              <v-col cols="6" md="4"><div class="mi-kv-label">Custodian Bank</div><div class="mi-kv-value">{{ selectedFund.custodianBankName || '-' }}</div></v-col>
+              <v-col cols="6" md="4"><div class="mi-kv-label">Launch / Maturity</div><div class="mi-kv-value">{{ selectedFund.launchDate }} / {{ selectedFund.maturityDate || 'Open-End' }}</div></v-col>
+              <v-col cols="6" md="4"><div class="mi-kv-label">Settlement &amp; Rounding</div><div class="mi-kv-value">T+{{ selectedFund.defaultRedemptionPaymentDays }} ({{ selectedFund.navDecimalPrecision }}d / {{ selectedFund.unitDecimalPlaces }}d)</div></v-col>
+            </v-row>
+          </div>
+          <div class="mi-section-card">
+            <div class="mi-section-title"><div class="mi-section-title-left"><span class="mi-section-icon"><v-icon size="16">mdi-shield-alert-outline</v-icon></span><span>Fees &amp; Transaction Thresholds</span></div></div>
+            <v-row>
+              <v-col cols="6" md="4"><div class="mi-kv-label">Mgmt / Custody Fee</div><div class="mi-kv-value">{{ selectedFund.managementFeePct }}% / {{ selectedFund.custodyFeePct }}%</div></v-col>
+              <v-col cols="6" md="4"><div class="mi-kv-label">Min Initial / Subsequent</div><div class="mi-kv-value">{{ Number(selectedFund.minInitialSubscription).toLocaleString() }} / {{ Number(selectedFund.minSubsequentSubscription).toLocaleString() }}</div></v-col>
+              <v-col cols="6" md="4"><div class="mi-kv-label">Min Redemption</div><div class="mi-kv-value">{{ Number(selectedFund.minRedemptionAmount).toLocaleString() }}</div></v-col>
+              <v-col cols="6" md="4"><div class="mi-kv-label">Min Remaining Balance</div><div class="mi-kv-value">{{ selectedFund.minRemainingBalanceUnits }} u / {{ Number(selectedFund.minRemainingBalanceAmount).toLocaleString() }}</div></v-col>
+              <v-col cols="6" md="4"><div class="mi-kv-label">Min Switch Out / In</div><div class="mi-kv-value">{{ Number(selectedFund.minSwitchOutAmount).toLocaleString() }} / {{ Number(selectedFund.minSwitchInAmount).toLocaleString() }}</div></v-col>
+              <v-col cols="6" md="4"><div class="mi-kv-label">Max Redemp / Day</div><div class="mi-kv-value">{{ selectedFund.maxRedemptionPerDayPct ?? '-' }}% / {{ selectedFund.maxRedemptionPerDayAmount ? Number(selectedFund.maxRedemptionPerDayAmount).toLocaleString() : '-' }}</div></v-col>
+            </v-row>
+          </div>
         </v-card-text>
+        <v-card-actions class="mi-dialog-footer justify-end">
+          <v-btn variant="tonal" @click="detailDialog = false">Close</v-btn>
+        </v-card-actions>
       </v-card>
     </v-dialog>
 
-    <v-dialog v-model="cashDialog" max-width="520">
-      <v-card title="New Fund Cash Reference">
-        <v-card-text class="d-flex flex-column ga-3">
-          <v-select v-model="cashForm.fundId" :items="funds" item-title="fundCode" item-value="id" label="Fund *" variant="outlined" density="comfortable" />
-          <v-select v-model="cashForm.bankId" :items="banks" item-title="name" item-value="id" label="Bank *" variant="outlined" density="comfortable" />
-          <v-select v-model="cashForm.currencyId" :items="currencies" item-title="code" item-value="id" label="Currency *" variant="outlined" density="comfortable" />
-          <v-text-field v-model="cashForm.accountNumber" label="Account Number *" variant="outlined" density="comfortable" />
-          <v-text-field v-model="cashForm.accountName" label="Account Name *" variant="outlined" density="comfortable" />
-          <v-select v-model="cashForm.purpose" :items="['Subscription','Redemption','Investment','Operational']" label="Purpose *" variant="outlined" density="comfortable" />
+    <v-dialog v-model="cashDialog" max-width="540">
+      <v-card class="rounded-lg overflow-hidden">
+        <div class="mi-dialog-header"><div class="text-h6 font-weight-bold">New Fund Cash Reference</div></div>
+        <v-card-text class="mi-dialog-body d-flex flex-column ga-3">
+          <v-select v-model="cashForm.fundId" :items="funds" item-title="fundCode" item-value="id" label="Fund *" variant="outlined" density="compact" />
+          <v-select v-model="cashForm.bankId" :items="banks" item-title="name" item-value="id" label="Bank *" variant="outlined" density="compact" />
+          <v-select v-model="cashForm.currencyId" :items="currencies" item-title="code" item-value="id" label="Currency *" variant="outlined" density="compact" />
+          <v-text-field v-model="cashForm.accountNumber" label="Account Number *" variant="outlined" density="compact" />
+          <v-text-field v-model="cashForm.accountName" label="Account Name *" variant="outlined" density="compact" />
+          <v-select v-model="cashForm.purpose" :items="['Subscription','Redemption','Investment','Operational']" label="Purpose *" variant="outlined" density="compact" />
           <div class="d-flex ga-4">
             <v-switch v-model="cashForm.isPublic" label="Is Public" color="primary" hide-details />
             <v-switch v-model="cashForm.isDefaultInvestment" label="Default Investment" color="primary" hide-details />
           </div>
           <v-switch v-model="cashForm.submitImmediately" label="Submit immediately" color="primary" hide-details />
         </v-card-text>
-        <v-card-actions><v-spacer /><v-btn variant="text" @click="cashDialog = false">Cancel</v-btn><v-btn color="primary" variant="flat" @click="saveCash">Save</v-btn></v-card-actions>
+        <v-card-actions class="mi-dialog-footer"><v-spacer /><v-btn variant="text" @click="cashDialog = false">Cancel</v-btn><v-btn color="primary" variant="flat" @click="saveCash">Save</v-btn></v-card-actions>
       </v-card>
     </v-dialog>
 
-    <v-dialog v-model="msDialog" max-width="480">
-      <v-card title="New Multi-Share Class Mapping">
-        <v-card-text class="d-flex flex-column ga-3">
-          <v-text-field v-model="msForm.effectiveDate" type="date" label="Effective Date *" variant="outlined" density="comfortable" />
-          <v-select v-model="msForm.parentFundId" :items="funds" item-title="fundCode" item-value="id" label="Parent Fund *" variant="outlined" density="comfortable" />
-          <v-select v-model="msForm.childFundId" :items="funds" item-title="fundCode" item-value="id" label="Child Fund *" variant="outlined" density="comfortable" />
-          <v-text-field v-model="msForm.shareClassCode" label="Share Class Code *" variant="outlined" density="comfortable" />
-          <v-text-field v-model.number="msForm.allocationRatioPct" type="number" label="Allocation Ratio %" variant="outlined" density="comfortable" />
+    <v-dialog v-model="msDialog" max-width="500">
+      <v-card class="rounded-lg overflow-hidden">
+        <div class="mi-dialog-header"><div class="text-h6 font-weight-bold">New Multi-Share Class Mapping</div></div>
+        <v-card-text class="mi-dialog-body d-flex flex-column ga-3">
+          <v-text-field v-model="msForm.effectiveDate" type="date" label="Effective Date *" variant="outlined" density="compact" />
+          <v-select v-model="msForm.parentFundId" :items="funds" item-title="fundCode" item-value="id" label="Parent Fund *" variant="outlined" density="compact" />
+          <v-select v-model="msForm.childFundId" :items="funds" item-title="fundCode" item-value="id" label="Child Fund *" variant="outlined" density="compact" />
+          <v-text-field v-model="msForm.shareClassCode" label="Share Class Code *" variant="outlined" density="compact" />
+          <v-text-field v-model.number="msForm.allocationRatioPct" type="number" label="Allocation Ratio %" variant="outlined" density="compact" />
           <v-switch v-model="msForm.submitImmediately" label="Submit immediately" color="primary" hide-details />
         </v-card-text>
-        <v-card-actions><v-spacer /><v-btn variant="text" @click="msDialog = false">Cancel</v-btn><v-btn color="primary" variant="flat" @click="saveMultiShare">Save</v-btn></v-card-actions>
+        <v-card-actions class="mi-dialog-footer"><v-spacer /><v-btn variant="text" @click="msDialog = false">Cancel</v-btn><v-btn color="primary" variant="flat" @click="saveMultiShare">Save</v-btn></v-card-actions>
       </v-card>
     </v-dialog>
 
-    <v-dialog v-model="agentDialog" max-width="520">
-      <v-card title="New Agent / APERD">
-        <v-card-text class="d-flex flex-column ga-3">
-          <v-text-field v-model="agentForm.agentCode" label="Agent Code *" variant="outlined" density="comfortable" />
-          <v-text-field v-model="agentForm.name" label="Agent Name *" variant="outlined" density="comfortable" />
-          <v-select v-model="agentForm.agentType" :items="['DirectSales','APERD','InstitutionalDesk']" label="Agent Type *" variant="outlined" density="comfortable" />
-          <v-text-field v-model="agentForm.email" label="Email" variant="outlined" density="comfortable" />
-          <v-text-field v-model="agentForm.phone" label="Phone" variant="outlined" density="comfortable" />
-          <v-text-field v-model="agentForm.npwp" label="NPWP" variant="outlined" density="comfortable" />
-          <v-select v-model="agentForm.bankId" :items="banks" item-title="name" item-value="id" label="Bank" clearable variant="outlined" density="comfortable" />
-          <v-text-field v-model="agentForm.bankAccountNo" label="Bank Account No" variant="outlined" density="comfortable" />
+    <v-dialog v-model="agentDialog" max-width="540">
+      <v-card class="rounded-lg overflow-hidden">
+        <div class="mi-dialog-header"><div class="text-h6 font-weight-bold">New Agent / APERD</div></div>
+        <v-card-text class="mi-dialog-body d-flex flex-column ga-3">
+          <v-text-field v-model="agentForm.agentCode" label="Agent Code *" variant="outlined" density="compact" />
+          <v-text-field v-model="agentForm.name" label="Agent Name *" variant="outlined" density="compact" />
+          <v-select v-model="agentForm.agentType" :items="['DirectSales','APERD','InstitutionalDesk']" label="Agent Type *" variant="outlined" density="compact" />
+          <v-text-field v-model="agentForm.email" label="Email" variant="outlined" density="compact" />
+          <v-text-field v-model="agentForm.phone" label="Phone" variant="outlined" density="compact" />
+          <v-text-field v-model="agentForm.npwp" label="NPWP" variant="outlined" density="compact" />
+          <v-select v-model="agentForm.bankId" :items="banks" item-title="name" item-value="id" label="Bank" clearable variant="outlined" density="compact" />
+          <v-text-field v-model="agentForm.bankAccountNo" label="Bank Account No" variant="outlined" density="compact" />
           <v-switch v-model="agentForm.submitImmediately" label="Submit immediately" color="primary" hide-details />
         </v-card-text>
-        <v-card-actions><v-spacer /><v-btn variant="text" @click="agentDialog = false">Cancel</v-btn><v-btn color="primary" variant="flat" @click="saveAgent">Save</v-btn></v-card-actions>
+        <v-card-actions class="mi-dialog-footer"><v-spacer /><v-btn variant="text" @click="agentDialog = false">Cancel</v-btn><v-btn color="primary" variant="flat" @click="saveAgent">Save</v-btn></v-card-actions>
       </v-card>
     </v-dialog>
 
-    <v-dialog v-model="feeDialog" max-width="480">
-      <v-card title="New Agent Sharing Fee Rule">
-        <v-card-text class="d-flex flex-column ga-3">
-          <v-select v-model="feeForm.agentId" :items="agents" item-title="name" item-value="id" label="Agent *" variant="outlined" density="comfortable" />
-          <v-select v-model="feeForm.fundId" :items="funds" item-title="fundCode" item-value="id" label="Fund (Blank = ALL)" clearable variant="outlined" density="comfortable" />
-          <v-text-field v-model="feeForm.effectiveFrom" type="date" label="Effective From *" variant="outlined" density="comfortable" />
-          <v-select v-model="feeForm.sharingFeeType" :items="['Subscription','Redemption','ManagementFee']" label="Fee Type *" variant="outlined" density="comfortable" />
-          <v-text-field v-model.number="feeForm.sharePct" type="number" step="0.01" label="Share %" variant="outlined" density="comfortable" />
+    <v-dialog v-model="feeDialog" max-width="500">
+      <v-card class="rounded-lg overflow-hidden">
+        <div class="mi-dialog-header"><div class="text-h6 font-weight-bold">New Agent Sharing Fee Rule</div></div>
+        <v-card-text class="mi-dialog-body d-flex flex-column ga-3">
+          <v-select v-model="feeForm.agentId" :items="agents" item-title="name" item-value="id" label="Agent *" variant="outlined" density="compact" />
+          <v-select v-model="feeForm.fundId" :items="funds" item-title="fundCode" item-value="id" label="Fund (Blank = ALL)" clearable variant="outlined" density="compact" />
+          <v-text-field v-model="feeForm.effectiveFrom" type="date" label="Effective From *" variant="outlined" density="compact" />
+          <v-select v-model="feeForm.sharingFeeType" :items="['Subscription','Redemption','ManagementFee']" label="Fee Type *" variant="outlined" density="compact" />
+          <v-text-field v-model.number="feeForm.sharePct" type="number" step="0.01" label="Share %" variant="outlined" density="compact" />
           <v-switch v-model="feeForm.isDirect" label="Direct Fee" color="primary" hide-details />
           <v-switch v-model="feeForm.submitImmediately" label="Submit immediately" color="primary" hide-details />
         </v-card-text>
-        <v-card-actions><v-spacer /><v-btn variant="text" @click="feeDialog = false">Cancel</v-btn><v-btn color="primary" variant="flat" @click="saveAgentFee">Save</v-btn></v-card-actions>
+        <v-card-actions class="mi-dialog-footer"><v-spacer /><v-btn variant="text" @click="feeDialog = false">Cancel</v-btn><v-btn color="primary" variant="flat" @click="saveAgentFee">Save</v-btn></v-card-actions>
       </v-card>
     </v-dialog>
 

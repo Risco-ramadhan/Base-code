@@ -218,8 +218,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
   </v-navigation-drawer>
 
   <!-- Main Content Shell -->
-  <v-main class="bg-background">
-    <div class="px-6 pt-4 pb-8 mx-auto" style="max-width: 1440px">
+  <v-main class="bg-background materio-main-shell">
+    <div class="materio-content-wrap px-6 pt-4 pb-6">
       <!-- Floating Materio Top App Bar -->
       <v-card class="materio-topbar mb-6 px-4 py-2 d-flex align-center justify-space-between">
         <div class="d-flex align-center ga-2">
@@ -296,16 +296,29 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
       </v-card>
 
       <!-- Active Route View -->
-      <router-view />
-
-      <!-- Footer -->
-      <div class="d-flex flex-wrap align-center justify-space-between mt-8 pt-2 text-caption text-medium-emphasis">
-        <div>{{ clientStore.branding.footerCopyright }}</div>
-        <div class="d-flex ga-4">
-          <span>Client: <strong>{{ clientStore.clientInfo?.clientCode }}</strong></span>
-          <span>Engine: <strong>.NET 10 + Vue 3 Vuetify</strong></span>
-        </div>
+      <div class="materio-page-body">
+        <router-view />
       </div>
+
+      <!-- Professional Sticky Bottom Footer -->
+      <footer class="materio-footer d-flex flex-wrap align-center justify-space-between ga-3 text-caption text-medium-emphasis">
+        <div class="d-flex align-center ga-2">
+          <v-icon size="16" color="primary">mdi-shield-check-outline</v-icon>
+          <span>{{ clientStore.branding.footerCopyright }}</span>
+        </div>
+        <div class="d-flex flex-wrap align-center ga-3">
+          <v-chip size="x-small" variant="tonal" color="primary" prepend-icon="mdi-domain">
+            {{ clientStore.clientInfo?.clientCode ?? 'ENTERPRISE' }}
+          </v-chip>
+          <span class="d-none sm:inline">&middot;</span>
+          <span class="d-flex align-center ga-1">
+            <v-icon size="14" color="success">mdi-circle</v-icon>
+            <strong>{{ clientStore.clientInfo?.databaseProvider ?? 'SqlServer' }}</strong> Connected
+          </span>
+          <span class="d-none sm:inline">&middot;</span>
+          <span>ProductMI Enterprise Suite</span>
+        </div>
+      </footer>
     </div>
   </v-main>
 
