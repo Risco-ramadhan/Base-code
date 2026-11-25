@@ -33,6 +33,10 @@ public static class DependencyInjection
         services.AddScoped<ITokenService, JwtTokenService>();
         services.AddScoped<IClientDashboardEnricher, DefaultClientDashboardEnricher>();
         services.AddScoped<ApprovalWorkflowService>();
+        services.AddScoped<DocumentSequenceService>();
+        services.AddScoped<ProductMiReferenceService>();
+        services.AddScoped<ProductMiFundAndKycService>();
+        services.AddScoped<ProductMiSeeder>();
         services.AddScoped<DatabaseInitializer>();
 
         services.AddDbContext<AppDbContext>((sp, options) =>

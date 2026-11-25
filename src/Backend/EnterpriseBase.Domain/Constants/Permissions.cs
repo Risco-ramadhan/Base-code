@@ -9,6 +9,13 @@ public static class ClientModules
     public const string SystemSettings = "SystemSettings";
     public const string ApprovalWorkflow = "ApprovalWorkflow";
     public const string PurchaseRequests = "PurchaseRequests";
+
+    // ProductMI Domain Modules
+    public const string MiMasterData = "MiMasterData";
+    public const string MiUnitRegistry = "MiUnitRegistry";
+    public const string MiPortfolioOms = "MiPortfolioOms";
+    public const string MiCompliance = "MiCompliance";
+    public const string MiFundAccounting = "MiFundAccounting";
 }
 
 public sealed record PermissionDefinition(
@@ -78,6 +85,51 @@ public static class Permissions
         public const string View = "System.ClientConfig.View";
     }
 
+    // =========================================================================
+    // ProductMI Domain Permissions (Fase 1)
+    // =========================================================================
+    public static class MiReference
+    {
+        public const string View = "MI.Reference.View";
+        public const string Manage = "MI.Reference.Manage";
+        public const string Approve = "MI.Reference.Approve";
+        public const string Void = "MI.Reference.Void";
+    }
+
+    public static class MiInstruments
+    {
+        public const string View = "MI.Instruments.View";
+        public const string Manage = "MI.Instruments.Manage";
+        public const string Approve = "MI.Instruments.Approve";
+        public const string Void = "MI.Instruments.Void";
+    }
+
+    public static class MiFunds
+    {
+        public const string View = "MI.Funds.View";
+        public const string Manage = "MI.Funds.Manage";
+        public const string Approve = "MI.Funds.Approve";
+        public const string Void = "MI.Funds.Void";
+    }
+
+    public static class MiClients
+    {
+        public const string View = "MI.Clients.View";
+        public const string Manage = "MI.Clients.Manage";
+        public const string Submit = "MI.Clients.Submit";
+        public const string Approve = "MI.Clients.Approve";
+        public const string Void = "MI.Clients.Void";
+        public const string AssessRisk = "MI.Clients.AssessRisk";
+    }
+
+    public static class MiCompliance
+    {
+        public const string View = "MI.Compliance.View";
+        public const string Manage = "MI.Compliance.Manage";
+        public const string Approve = "MI.Compliance.Approve";
+        public const string Void = "MI.Compliance.Void";
+    }
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(Dashboard.View, "Dashboard", "View Dashboard", "Access main executive dashboard and analytics"),
@@ -112,6 +164,34 @@ public static class Permissions
 
         new(AuditLogs.View, "Audit Trail", "View Audit Logs", "Inspect automated entity change history and diffs", ClientModules.AuditTrail),
 
-        new(ClientConfig.View, "Client Setup", "View Client Setup", "Inspect server client configuration, active modules, and branding", ClientModules.SystemSettings)
+        new(ClientConfig.View, "Client Setup", "View Client Setup", "Inspect server client configuration, active modules, and branding", ClientModules.SystemSettings),
+
+        // ProductMI Fase 1 Permissions
+        new(MiReference.View, "MI Master Reference", "View Reference & Banks", "View currencies, FX rates, holidays, banks, counterparts, and commissions", ClientModules.MiMasterData),
+        new(MiReference.Manage, "MI Master Reference", "Manage Reference & Banks", "Create, edit, and submit reference master data", ClientModules.MiMasterData),
+        new(MiReference.Approve, "MI Master Reference", "Approve Reference Data", "Approve or reject pending reference master data", ClientModules.MiMasterData),
+        new(MiReference.Void, "MI Master Reference", "Void Reference Data", "Void approved reference master data", ClientModules.MiMasterData),
+
+        new(MiInstruments.View, "MI Instruments & Market Data", "View Instruments & Prices", "View issuers, sectors, instruments, syariah lists, benchmarks, and close prices", ClientModules.MiMasterData),
+        new(MiInstruments.Manage, "MI Instruments & Market Data", "Manage Instruments & Prices", "Create, edit, and submit instruments and market prices", ClientModules.MiMasterData),
+        new(MiInstruments.Approve, "MI Instruments & Market Data", "Approve Instruments & Prices", "Approve or reject pending instruments and market prices", ClientModules.MiMasterData),
+        new(MiInstruments.Void, "MI Instruments & Market Data", "Void Instruments & Prices", "Void approved instruments and market prices", ClientModules.MiMasterData),
+
+        new(MiFunds.View, "MI Funds & Agents", "View Funds & Agents", "View mutual funds, cash accounts, multi-share mappings, and sales agents", ClientModules.MiMasterData),
+        new(MiFunds.Manage, "MI Funds & Agents", "Manage Funds & Agents", "Create, edit, and submit fund setup and sales agents", ClientModules.MiMasterData),
+        new(MiFunds.Approve, "MI Funds & Agents", "Approve Funds & Agents", "Approve or reject pending fund setup and agents", ClientModules.MiMasterData),
+        new(MiFunds.Void, "MI Funds & Agents", "Void Funds & Agents", "Void approved funds and agents", ClientModules.MiMasterData),
+
+        new(MiClients.View, "MI Unit Registry & KYC", "View Fund Clients", "View individual/institution investors, SID/IFUA, banks, BOs, and risk profile", ClientModules.MiUnitRegistry),
+        new(MiClients.Manage, "MI Unit Registry & KYC", "Manage Fund Clients", "Register and amend investor profiles, banks, and beneficial owners", ClientModules.MiUnitRegistry),
+        new(MiClients.Submit, "MI Unit Registry & KYC", "Submit Fund Clients", "Submit investor KYC records into maker-checker approval workflow", ClientModules.MiUnitRegistry),
+        new(MiClients.Approve, "MI Unit Registry & KYC", "Approve Fund Clients", "Approve or reject pending investor KYC registrations", ClientModules.MiUnitRegistry),
+        new(MiClients.Void, "MI Unit Registry & KYC", "Void / Suspend Fund Clients", "Void approved clients or toggle account suspension", ClientModules.MiUnitRegistry),
+        new(MiClients.AssessRisk, "MI Unit Registry & KYC", "Assess KYC Risk Appetite", "Run investor KYC risk questionnaire scoring and sync risk appetite", ClientModules.MiUnitRegistry),
+
+        new(MiCompliance.View, "MI Compliance & Risk", "View Blacklist & Risk Matrix", "View watchlist entries (DTTOT/OFAC/Judol) and risk scoring matrices", ClientModules.MiCompliance),
+        new(MiCompliance.Manage, "MI Compliance & Risk", "Manage Blacklist & Risk Matrix", "Create, edit, screen watchlist entries and configure risk questionnaires", ClientModules.MiCompliance),
+        new(MiCompliance.Approve, "MI Compliance & Risk", "Approve Compliance Master", "Approve or reject pending watchlist and risk matrix rules", ClientModules.MiCompliance),
+        new(MiCompliance.Void, "MI Compliance & Risk", "Void Compliance Master", "Void approved watchlist and risk matrix entries", ClientModules.MiCompliance)
     ];
 }

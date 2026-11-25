@@ -1,4 +1,6 @@
 using EnterpriseBase.Domain.Entities;
+using EnterpriseBase.Domain.Entities.ProductMi;
+using EnterpriseBase.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -22,6 +24,49 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ApprovalActionLog> ApprovalActionLogs => Set<ApprovalActionLog>();
     public DbSet<PurchaseRequest> PurchaseRequests => Set<PurchaseRequest>();
 
+    // ProductMI Fase 1 — Cluster A: Reference & Market Data
+    public DbSet<DocumentSequence> DocumentSequences => Set<DocumentSequence>();
+    public DbSet<MiCurrency> MiCurrencies => Set<MiCurrency>();
+    public DbSet<MiCurrencyRate> MiCurrencyRates => Set<MiCurrencyRate>();
+    public DbSet<MiMarketHoliday> MiMarketHolidays => Set<MiMarketHoliday>();
+    public DbSet<MiCompany> MiCompanies => Set<MiCompany>();
+    public DbSet<MiDepartment> MiDepartments => Set<MiDepartment>();
+    public DbSet<MiBank> MiBanks => Set<MiBank>();
+    public DbSet<MiBankBranch> MiBankBranches => Set<MiBankBranch>();
+    public DbSet<MiCounterpart> MiCounterparts => Set<MiCounterpart>();
+    public DbSet<MiCounterpartCommission> MiCounterpartCommissions => Set<MiCounterpartCommission>();
+    public DbSet<MiHolding> MiHoldings => Set<MiHolding>();
+    public DbSet<MiIssuer> MiIssuers => Set<MiIssuer>();
+    public DbSet<MiSector> MiSectors => Set<MiSector>();
+    public DbSet<MiSubSector> MiSubSectors => Set<MiSubSector>();
+    public DbSet<MiInstrumentUniverse> MiInstrumentUniverses => Set<MiInstrumentUniverse>();
+    public DbSet<MiInstrument> MiInstruments => Set<MiInstrument>();
+    public DbSet<MiInstrumentSyariah> MiInstrumentSyariahs => Set<MiInstrumentSyariah>();
+    public DbSet<MiBenchmarkIndex> MiBenchmarkIndices => Set<MiBenchmarkIndex>();
+    public DbSet<MiClosePrice> MiClosePrices => Set<MiClosePrice>();
+    public DbSet<MiInternalClosePrice> MiInternalClosePrices => Set<MiInternalClosePrice>();
+    public DbSet<MiAumMarket> MiAumMarkets => Set<MiAumMarket>();
+
+    // ProductMI Fase 1 — Cluster B: Fund, Agent, Watchlist, Risk & Investor KYC
+    public DbSet<MiFund> MiFunds => Set<MiFund>();
+    public DbSet<MiFundCashAccount> MiFundCashAccounts => Set<MiFundCashAccount>();
+    public DbSet<MiFundMultiShareClass> MiFundMultiShareClasses => Set<MiFundMultiShareClass>();
+    public DbSet<MiAgent> MiAgents => Set<MiAgent>();
+    public DbSet<MiAgentFeeRule> MiAgentFeeRules => Set<MiAgentFeeRule>();
+    public DbSet<MiBlacklistEntry> MiBlacklistEntries => Set<MiBlacklistEntry>();
+    public DbSet<MiRiskAppetiteTier> MiRiskAppetiteTiers => Set<MiRiskAppetiteTier>();
+    public DbSet<MiRiskQuestionnaire> MiRiskQuestionnaires => Set<MiRiskQuestionnaire>();
+    public DbSet<MiRiskQuestionOption> MiRiskQuestionOptions => Set<MiRiskQuestionOption>();
+    public DbSet<MiFundRiskProfileRule> MiFundRiskProfileRules => Set<MiFundRiskProfileRule>();
+    public DbSet<MiFundClient> MiFundClients => Set<MiFundClient>();
+    public DbSet<MiFundClientIndividualProfile> MiFundClientIndividualProfiles => Set<MiFundClientIndividualProfile>();
+    public DbSet<MiFundClientInstitutionProfile> MiFundClientInstitutionProfiles => Set<MiFundClientInstitutionProfile>();
+    public DbSet<MiFundClientBankAccount> MiFundClientBankAccounts => Set<MiFundClientBankAccount>();
+    public DbSet<MiFundClientBeneficialOwner> MiFundClientBeneficialOwners => Set<MiFundClientBeneficialOwner>();
+    public DbSet<MiFundClientDocument> MiFundClientDocuments => Set<MiFundClientDocument>();
+    public DbSet<MiClientRiskAssessment> MiClientRiskAssessments => Set<MiClientRiskAssessment>();
+    public DbSet<MiClientAmendmentSnapshot> MiClientAmendmentSnapshots => Set<MiClientAmendmentSnapshot>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -40,6 +85,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.ApplyConfiguration(new ApprovalInstanceStepConfiguration());
         modelBuilder.ApplyConfiguration(new ApprovalActionLogConfiguration());
         modelBuilder.ApplyConfiguration(new PurchaseRequestConfiguration());
+
+        modelBuilder.ApplyProductMiConfigurations();
     }
 }
 

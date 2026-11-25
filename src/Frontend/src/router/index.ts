@@ -66,6 +66,37 @@ const router = createRouter({
           component: resolveClientView('ClientProfileView.vue', () => import('@/views/system/ClientProfileView.vue')),
           meta: { title: 'Client Server Setup', permission: 'System.ClientConfig.View', module: 'SystemSettings' },
         },
+        // ProductMI Fase 1 Routes
+        {
+          path: 'mi/reference',
+          name: 'mi-reference',
+          component: resolveClientView('MiReferenceView.vue', () => import('@/views/mi/MiReferenceView.vue')),
+          meta: { title: 'Reference & Banks', permission: 'MI.Reference.View', module: 'MiMasterData' },
+        },
+        {
+          path: 'mi/instruments',
+          name: 'mi-instruments',
+          component: resolveClientView('MiInstrumentsView.vue', () => import('@/views/mi/MiInstrumentsView.vue')),
+          meta: { title: 'Instruments & Market Data', permission: 'MI.Instruments.View', module: 'MiMasterData' },
+        },
+        {
+          path: 'mi/funds',
+          name: 'mi-funds',
+          component: resolveClientView('MiFundsView.vue', () => import('@/views/mi/MiFundsView.vue')),
+          meta: { title: 'Funds & Agents', permission: 'MI.Funds.View', module: 'MiMasterData' },
+        },
+        {
+          path: 'mi/clients',
+          name: 'mi-clients',
+          component: resolveClientView('MiClientsView.vue', () => import('@/views/mi/MiClientsView.vue')),
+          meta: { title: 'Fund Clients & KYC', permission: 'MI.Clients.View', module: 'MiUnitRegistry' },
+        },
+        {
+          path: 'mi/compliance',
+          name: 'mi-compliance',
+          component: resolveClientView('MiComplianceView.vue', () => import('@/views/mi/MiComplianceView.vue')),
+          meta: { title: 'Blacklist & Risk Matrix', permission: 'MI.Compliance.View', module: 'MiCompliance' },
+        },
         {
           path: 'forbidden',
           name: 'forbidden',

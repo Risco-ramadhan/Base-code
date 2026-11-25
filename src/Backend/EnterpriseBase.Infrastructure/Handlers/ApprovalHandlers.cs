@@ -2,6 +2,7 @@ using EnterpriseBase.Application.Common.CQRS;
 using EnterpriseBase.Application.Common.Models;
 using EnterpriseBase.Application.Features.Approvals;
 using EnterpriseBase.Domain.Entities;
+using EnterpriseBase.Domain.Entities.ProductMi;
 using EnterpriseBase.Domain.Exceptions;
 using EnterpriseBase.Infrastructure.Persistence;
 using EnterpriseBase.Infrastructure.Services;
@@ -214,7 +215,35 @@ public sealed class ApprovalHandlers(
         // Resolve underlying ApprovableEntity (extensible switch by EntityName)
         ApprovableEntity<Guid>? targetEntity = instance.EntityName switch
         {
-            nameof(PurchaseRequest) => await dbContext.PurchaseRequests.FirstOrDefaultAsync(p => p.Id == instance.EntityId, ct),
+            nameof(PurchaseRequest) => await dbContext.PurchaseRequests.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiCurrency) => await dbContext.MiCurrencies.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiCurrencyRate) => await dbContext.MiCurrencyRates.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiMarketHoliday) => await dbContext.MiMarketHolidays.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiBank) => await dbContext.MiBanks.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiBankBranch) => await dbContext.MiBankBranches.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiCounterpart) => await dbContext.MiCounterparts.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiCounterpartCommission) => await dbContext.MiCounterpartCommissions.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiHolding) => await dbContext.MiHoldings.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiIssuer) => await dbContext.MiIssuers.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiSector) => await dbContext.MiSectors.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiSubSector) => await dbContext.MiSubSectors.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiInstrumentUniverse) => await dbContext.MiInstrumentUniverses.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiInstrument) => await dbContext.MiInstruments.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiInstrumentSyariah) => await dbContext.MiInstrumentSyariahs.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiBenchmarkIndex) => await dbContext.MiBenchmarkIndices.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiClosePrice) => await dbContext.MiClosePrices.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiInternalClosePrice) => await dbContext.MiInternalClosePrices.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiAumMarket) => await dbContext.MiAumMarkets.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiFund) => await dbContext.MiFunds.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiFundCashAccount) => await dbContext.MiFundCashAccounts.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiFundMultiShareClass) => await dbContext.MiFundMultiShareClasses.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiAgent) => await dbContext.MiAgents.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiAgentFeeRule) => await dbContext.MiAgentFeeRules.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiBlacklistEntry) => await dbContext.MiBlacklistEntries.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiRiskAppetiteTier) => await dbContext.MiRiskAppetiteTiers.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiRiskQuestionnaire) => await dbContext.MiRiskQuestionnaires.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiFundRiskProfileRule) => await dbContext.MiFundRiskProfileRules.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiFundClient) => await dbContext.MiFundClients.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
             _ => null
         };
 

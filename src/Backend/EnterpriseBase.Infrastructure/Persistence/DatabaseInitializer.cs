@@ -12,7 +12,8 @@ public sealed class DatabaseInitializer(
     AppDbContext dbContext,
     IOptions<ClientConfigurationOptions> clientOptions,
     IPasswordHasher passwordHasher,
-    ILogger<DatabaseInitializer> logger)
+    ILogger<DatabaseInitializer> logger,
+    ProductMiSeeder? productMiSeeder = null)
 {
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -42,6 +43,10 @@ public sealed class DatabaseInitializer(
             var roles = await SeedRolesAsync(menus, cancellationToken);
             await SeedInitialUsersAsync(config, roles, cancellationToken);
             await SeedDefaultApprovalRulesAndSamplesAsync(menus, roles, cancellationToken);
+            if (productMiSeeder is not null)
+            {
+                await productMiSeeder.SeedAsync(menus, roles, cancellationToken);
+            }
         }
     }
 
