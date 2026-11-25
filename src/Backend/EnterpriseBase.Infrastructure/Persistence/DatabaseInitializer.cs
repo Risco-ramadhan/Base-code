@@ -14,7 +14,8 @@ public sealed class DatabaseInitializer(
     IPasswordHasher passwordHasher,
     ILogger<DatabaseInitializer> logger,
     ProductMiSeeder? productMiSeeder = null,
-    ProductMiPhase2Seeder? productMiPhase2Seeder = null)
+    ProductMiPhase2Seeder? productMiPhase2Seeder = null,
+    ProductMiPhase3Seeder? productMiPhase3Seeder = null)
 {
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -51,6 +52,10 @@ public sealed class DatabaseInitializer(
             if (productMiPhase2Seeder is not null)
             {
                 await productMiPhase2Seeder.SeedAsync(menus, roles, cancellationToken);
+            }
+            if (productMiPhase3Seeder is not null)
+            {
+                await productMiPhase3Seeder.SeedAsync(menus, roles, cancellationToken);
             }
         }
     }

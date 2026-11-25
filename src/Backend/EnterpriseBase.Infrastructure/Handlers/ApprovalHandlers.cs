@@ -248,6 +248,13 @@ public sealed class ApprovalHandlers(
             nameof(MiRegularInstruction) => await dbContext.MiRegularInstructions.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
             nameof(MiUnitTransaction) => await dbContext.MiUnitTransactions.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
             nameof(MiDistributedIncome) => await dbContext.MiDistributedIncomes.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiFundExposureLimit) => await dbContext.MiFundExposureLimits.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiInvestmentOrder) => await dbContext.MiInvestmentOrders.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiInvestmentExecution) => await dbContext.MiInvestmentExecutions.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiInvestmentSettlement) => await dbContext.MiInvestmentSettlements.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiCorporateAction) => await dbContext.MiCorporateActions.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiExercise) => await dbContext.MiExercises.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiAssetMovement) => await dbContext.MiAssetMovements.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
             _ => null
         };
 

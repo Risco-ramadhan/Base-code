@@ -208,3 +208,78 @@ public enum MiReconcileMatchStatus
     Variance = 1,
     Adjusted = 2
 }
+
+// =========================================================================
+// Fase 3 — Front Office OMS, Dealing, Settlement & Compliance Alerts Enums
+// =========================================================================
+
+public enum MiExposureRuleCategory
+{
+    SingleIssuer = 0,
+    Sector = 1,
+    InstrumentGroup = 2,
+    MinBondRating = 3,
+    Syariah = 4,
+    CashFloor = 5
+}
+
+public enum MiOrderAction
+{
+    Buy = 0,
+    Sell = 1,
+    Placement = 2,
+    Rollover = 3,
+    Liquidate = 4
+}
+
+public enum MiOrderInputMethod
+{
+    Amount = 0,
+    Unit = 1,
+    Lot = 2
+}
+
+public enum MiDealingStatus
+{
+    Open = 0,
+    PartiallyDealt = 1,
+    Dealt = 2,
+    Cancelled = 3
+}
+
+public enum MiSettlementStatus
+{
+    Pending = 0,
+    Settled = 1,
+    Matured = 2,
+    Failed = 3,
+    Void = 4
+}
+
+public enum MiSettlementMode
+{
+    DVP = 0,
+    FOP = 1,
+    Wire = 2,
+    InternalTransfer = 3
+}
+
+public enum MiCorporateActionType
+{
+    CashDividend = 0,
+    StockDividend = 1,
+    BonusShare = 2,
+    StockSplit = 3,
+    ReverseSplit = 4,
+    Coupon = 5,
+    RedemptionMaturity = 6,
+    RightsIssue = 7
+}
+
+public enum MiAlertResolutionStatus
+{
+    Open = 0,
+    Cleared = 1,
+    Suspended = 2,
+    ReportedPPATK = 3
+}

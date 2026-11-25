@@ -171,6 +171,40 @@ public static class Permissions
         public const string Approve = "MI.RegularInstructions.Approve";
     }
 
+    // =========================================================================
+    // ProductMI Domain Permissions (Fase 3 — Front Office OMS, Dealing & Alerts)
+    // =========================================================================
+    public static class MiOms
+    {
+        public const string View = "MI.Oms.View";
+        public const string Manage = "MI.Oms.Manage";
+        public const string Submit = "MI.Oms.Submit";
+        public const string Approve = "MI.Oms.Approve";
+        public const string Void = "MI.Oms.Void";
+    }
+
+    public static class MiDealing
+    {
+        public const string View = "MI.Dealing.View";
+        public const string Execute = "MI.Dealing.Execute";
+        public const string Approve = "MI.Dealing.Approve";
+        public const string Settle = "MI.Dealing.Settle";
+    }
+
+    public static class MiCorporateActions
+    {
+        public const string View = "MI.CorporateActions.View";
+        public const string Manage = "MI.CorporateActions.Manage";
+        public const string Approve = "MI.CorporateActions.Approve";
+    }
+
+    public static class MiRiskMonitoring
+    {
+        public const string View = "MI.RiskMonitoring.View";
+        public const string Manage = "MI.RiskMonitoring.Manage";
+        public const string Resolve = "MI.RiskMonitoring.Resolve";
+    }
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(Dashboard.View, "Dashboard", "View Dashboard", "Access main executive dashboard and analytics"),
@@ -257,6 +291,26 @@ public static class Permissions
 
         new(MiRegularInstructions.View, "MI Regular Instructions", "View Regular Instructions", "View recurring investment instruction projects and schedules", ClientModules.MiUnitRegistry),
         new(MiRegularInstructions.Manage, "MI Regular Instructions", "Manage Regular Instructions", "Create and edit recurring investment instructions", ClientModules.MiUnitRegistry),
-        new(MiRegularInstructions.Approve, "MI Regular Instructions", "Approve Regular Instructions", "Approve or void regular instruction schedules", ClientModules.MiUnitRegistry)
+        new(MiRegularInstructions.Approve, "MI Regular Instructions", "Approve Regular Instructions", "Approve or void regular instruction schedules", ClientModules.MiUnitRegistry),
+
+        // ProductMI Fase 3 Permissions (Front Office OMS, Dealing, Settlement, Corporate Action & Risk Alerts)
+        new(MiOms.View, "MI Front Office OMS", "View Investment Orders", "View Equity, Bond/SRBI, Time Deposit, and Mutual Fund OMS orders", ClientModules.MiPortfolioOms),
+        new(MiOms.Manage, "MI Front Office OMS", "Create & Edit OMS Orders", "Create draft portfolio orders with pre-trade exposure checks", ClientModules.MiPortfolioOms),
+        new(MiOms.Submit, "MI Front Office OMS", "Submit OMS Orders", "Submit investment orders into maker-checker approval", ClientModules.MiPortfolioOms),
+        new(MiOms.Approve, "MI Front Office OMS", "Approve OMS Orders", "Approve or reject pending investment orders", ClientModules.MiPortfolioOms),
+        new(MiOms.Void, "MI Front Office OMS", "Void OMS Orders", "Void approved investment orders with mandatory reason", ClientModules.MiPortfolioOms),
+
+        new(MiDealing.View, "MI Dealing & Settlement", "View Dealing & Settlement", "View broker executions, acquisition tax data, and settlement instructions", ClientModules.MiPortfolioOms),
+        new(MiDealing.Execute, "MI Dealing & Settlement", "Record Dealing Execution", "Record done price, done lot/volume, broker commission & tax acquisition", ClientModules.MiPortfolioOms),
+        new(MiDealing.Approve, "MI Dealing & Settlement", "Approve Dealing & Settlement", "Approve or void broker executions and settlements", ClientModules.MiPortfolioOms),
+        new(MiDealing.Settle, "MI Dealing & Settlement", "Confirm Settlement & PTP", "Settle trades and export PTP/mature deposit instructions", ClientModules.MiPortfolioOms),
+
+        new(MiCorporateActions.View, "MI Corporate Actions", "View Corporate Actions & Movement", "View corporate actions, entitlements, exercises, and asset movements", ClientModules.MiPortfolioOms),
+        new(MiCorporateActions.Manage, "MI Corporate Actions", "Manage Corporate Actions", "Create corporate action schedules, exercises, and partial asset movements", ClientModules.MiPortfolioOms),
+        new(MiCorporateActions.Approve, "MI Corporate Actions", "Approve Corporate Actions", "Approve or void corporate actions, exercises, and asset movements", ClientModules.MiPortfolioOms),
+
+        new(MiRiskMonitoring.View, "MI Exposure & Risk Alerts", "View Exposure & Risk Alerts", "View fund exposure limits, high-risk alerts, and AML transaction alerts", ClientModules.MiCompliance),
+        new(MiRiskMonitoring.Manage, "MI Exposure & Risk Alerts", "Manage Exposure Limits", "Configure pre-trade fund exposure limit rules", ClientModules.MiCompliance),
+        new(MiRiskMonitoring.Resolve, "MI Exposure & Risk Alerts", "Resolve High-Risk / AML Alerts", "Clear, suspend, or report high-risk and AML transaction alerts", ClientModules.MiCompliance)
     ];
 }

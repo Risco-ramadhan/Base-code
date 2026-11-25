@@ -80,6 +80,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<MiUnitReconcileBatch> MiUnitReconcileBatches => Set<MiUnitReconcileBatch>();
     public DbSet<MiUnitReconcileItem> MiUnitReconcileItems => Set<MiUnitReconcileItem>();
 
+    // ProductMI Fase 3 — Cluster D: Front Office OMS, Dealing, Settlement, Corporate Actions & Risk Alerts
+    public DbSet<MiFundExposureLimit> MiFundExposureLimits => Set<MiFundExposureLimit>();
+    public DbSet<MiInvestmentOrder> MiInvestmentOrders => Set<MiInvestmentOrder>();
+    public DbSet<MiOrderEquityDetail> MiOrderEquityDetails => Set<MiOrderEquityDetail>();
+    public DbSet<MiOrderBondDetail> MiOrderBondDetails => Set<MiOrderBondDetail>();
+    public DbSet<MiOrderTimeDepositDetail> MiOrderTimeDepositDetails => Set<MiOrderTimeDepositDetail>();
+    public DbSet<MiOrderMutualFundDetail> MiOrderMutualFundDetails => Set<MiOrderMutualFundDetail>();
+    public DbSet<MiInvestmentExecution> MiInvestmentExecutions => Set<MiInvestmentExecution>();
+    public DbSet<MiInvestmentSettlement> MiInvestmentSettlements => Set<MiInvestmentSettlement>();
+    public DbSet<MiCorporateAction> MiCorporateActions => Set<MiCorporateAction>();
+    public DbSet<MiCorporateActionEntitlement> MiCorporateActionEntitlements => Set<MiCorporateActionEntitlement>();
+    public DbSet<MiExercise> MiExercises => Set<MiExercise>();
+    public DbSet<MiAssetMovement> MiAssetMovements => Set<MiAssetMovement>();
+    public DbSet<MiHighRiskAlert> MiHighRiskAlerts => Set<MiHighRiskAlert>();
+    public DbSet<MiAmlTransactionAlert> MiAmlTransactionAlerts => Set<MiAmlTransactionAlert>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -101,6 +117,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.ApplyProductMiConfigurations();
         modelBuilder.ApplyProductMiPhase2Configurations();
+        modelBuilder.ApplyProductMiPhase3Configurations();
     }
 }
 

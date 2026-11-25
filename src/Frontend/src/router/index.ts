@@ -122,6 +122,31 @@ const router = createRouter({
           component: resolveClientView('MiDistributedIncomeView.vue', () => import('@/views/mi/MiDistributedIncomeView.vue')),
           meta: { title: 'Income & Regular Instr.', permission: 'MI.DistributedIncome.View', module: 'MiUnitRegistry' },
         },
+        // ProductMI Fase 3 Routes (Front Office OMS, Dealing, Settlement & Risk Alerts)
+        {
+          path: 'mi/oms',
+          name: 'mi-oms',
+          component: resolveClientView('MiOmsView.vue', () => import('@/views/mi/MiOmsView.vue')),
+          meta: { title: 'Order Management (OMS)', permission: 'MI.Oms.View', module: 'MiPortfolioOms' },
+        },
+        {
+          path: 'mi/dealing',
+          name: 'mi-dealing',
+          component: resolveClientView('MiDealingSettlementView.vue', () => import('@/views/mi/MiDealingSettlementView.vue')),
+          meta: { title: 'Dealing & Settlement', permission: 'MI.Dealing.View', module: 'MiPortfolioOms' },
+        },
+        {
+          path: 'mi/corporate-actions',
+          name: 'mi-corporate-actions',
+          component: resolveClientView('MiCorporateActionsView.vue', () => import('@/views/mi/MiCorporateActionsView.vue')),
+          meta: { title: 'Corp Action & Movement', permission: 'MI.CorporateActions.View', module: 'MiPortfolioOms' },
+        },
+        {
+          path: 'mi/risk-alerts',
+          name: 'mi-risk-alerts',
+          component: resolveClientView('MiRiskAlertsView.vue', () => import('@/views/mi/MiRiskAlertsView.vue')),
+          meta: { title: 'Exposure & Risk Alerts', permission: 'MI.RiskMonitoring.View', module: 'MiCompliance' },
+        },
         {
           path: 'forbidden',
           name: 'forbidden',

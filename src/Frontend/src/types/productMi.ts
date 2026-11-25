@@ -377,3 +377,87 @@ export interface MiUnitReconcileBatch {
   totalItems: number; matchedCount: number; varianceCount: number; adjustedCount: number; notes?: string | null; createdAt: string
   items: MiUnitReconcileItem[]
 }
+
+// =========================================================================
+// Fase 3 — Front Office OMS, Dealing, Settlement, Corporate Actions & Alerts
+// =========================================================================
+export interface MiFundExposureLimit {
+  id: string; fundId?: string | null; fundCode?: string | null; ruleCategory: string; targetCode: string
+  minRating?: string | null; minPct?: number | null; maxPct?: number | null; isHardBlock: boolean
+  effectiveFrom: string; effectiveTo?: string | null; notes?: string | null; workflow: MiApprovableMeta
+}
+
+export interface MiHighRiskAlert {
+  id: string; alertDate: string; alertSource: string; alertCategory: string
+  referenceEntityType: string; referenceEntityId?: string | null; referenceDocNo?: string | null
+  fundId?: string | null; fundCode?: string | null; fundClientId?: string | null; clientName?: string | null
+  triggerReason: string; resolutionStatus: 'Open' | 'Cleared' | 'Suspended' | 'ReportedPPATK'
+  resolutionNotes?: string | null; resolvedBy?: string | null; resolvedAt?: string | null
+}
+
+export interface MiAmlTransactionAlert {
+  id: string; alertDate: string; fundId?: string | null; fundCode?: string | null; fundClientId?: string | null; clientName?: string | null
+  amlRuleCode: string; transactionAmount: number; triggerSummary: string
+  resolutionStatus: 'Open' | 'Cleared' | 'Suspended' | 'ReportedPPATK'
+  resolutionNotes?: string | null; resolvedBy?: string | null; resolvedAt?: string | null
+}
+
+export interface MiInvestmentOrder {
+  id: string; orderDate: string; valueDate: string
+  fundId: string; fundCode: string; fundName: string; fundCashAccountId?: string | null
+  instrumentId: string; instrumentCode: string; instrumentName: string; instrumentSubType: string
+  currencyId: string; currencyCode: string; instrumentGroup: 'Equity' | 'Bond' | 'TimeDeposit' | 'MutualFund'
+  orderAction: 'Buy' | 'Sell' | 'Placement' | 'Rollover' | 'Liquidate'; inputMethod: string
+  orderQuantity: number; targetPrice: number; orderGrossAmount: number
+  cashAvailableSnapshot: number; aumNettSnapshot: number
+  dealingStatus: string; settlementStatus: string
+  isExposureBreached: boolean; breachNotes?: string | null; remarks?: string | null
+  equityDetail?: { orderLots: number; boardType: string; isOffshore: boolean; indicativeBrokerName?: string | null } | null
+  bondDetail?: { bondSubType: string; nominalAmount: number; cleanPrice: number; yieldPct?: number | null; accruedDays: number; accruedInterest: number; isNettMode: boolean; isCrossFund: boolean; counterpartFundCode?: string | null } | null
+  timeDepositDetail?: { bankId: string; bankName: string; parentDepositOrderId?: string | null; principalAmount: number; interestRatePct: number; interestDaysBasis: string; placementDate: string; maturityDate: string; tenorDays: number; interestPaymentType: string; amountToTransfer: number } | null
+  mutualFundDetail?: { estimatedNav: number; estimatedUnits: number; feePct: number; feeAmount: number } | null
+  executionCount: number
+  workflow: MiApprovableMeta
+}
+
+export interface MiInvestmentExecution {
+  id: string; investmentOrderId: string; orderDocNo: string; fundCode: string; instrumentCode: string; instrumentGroup: string; orderAction: string
+  counterpartId: string; counterpartName: string; dealDate: string
+  donePrice: number; doneLot: number; doneVolume: number; principalAmount: number
+  acqDate?: string | null; acqPrice?: number | null; acqVolume?: number | null
+  commissionAmount: number; levyAmount: number; kpeiAmount: number; vatAmount: number; whtAmount: number; capitalGainTaxAmount: number
+  netProceeds: number; brokerReference?: string | null; settlementCount: number; workflow: MiApprovableMeta
+}
+
+export interface MiInvestmentSettlement {
+  id: string; investmentExecutionId: string; executionDocNo: string; orderDocNo: string; fundCode: string; instrumentCode: string; instrumentGroup: string
+  scheduledSettlementDate: string; actualSettlementDate?: string | null; settlementMode: string
+  fundCashAccountId?: string | null; cashAccountNo?: string | null; settlementAmount: number
+  isMaturedDeposit: boolean; ptpExportedAt?: string | null; settlementStatus: string
+  settlementReference?: string | null; notes?: string | null; workflow: MiApprovableMeta
+}
+
+export interface MiCorporateActionEntitlement {
+  id: string; fundId: string; fundCode: string; eligibleQuantity: number
+  grossEntitlementAmount: number; taxAmount: number; netEntitlementAmount: number; additionalUnits: number
+}
+
+export interface MiCorporateAction {
+  id: string; instrumentId: string; instrumentCode: string; instrumentName: string; actionType: string
+  cumDate: string; exDate: string; recordingDate: string; paymentDate: string
+  ratioNumerator?: number | null; ratioDenominator?: number | null; amountPerUnit: number; taxRatePct: number
+  accountingGenerated: boolean; notes?: string | null; entitlements: MiCorporateActionEntitlement[]; workflow: MiApprovableMeta
+}
+
+export interface MiExercise {
+  id: string; exerciseDate: string; fundId: string; fundCode: string
+  sourceInstrumentId: string; sourceInstrumentCode: string; targetInstrumentId: string; targetInstrumentCode: string
+  exerciseQuantity: number; exercisePrice: number; totalExerciseAmount: number; notes?: string | null; workflow: MiApprovableMeta
+}
+
+export interface MiAssetMovement {
+  id: string; movementDate: string; fromFundId: string; fromFundCode: string; toFundId: string; toFundCode: string
+  instrumentId: string; instrumentCode: string; instrumentGroup: string
+  currentBalanceUnits: number; movePercentage: number; moveUnits: number; valuationPrice: number; moveValue: number
+  reason?: string | null; workflow: MiApprovableMeta
+}
