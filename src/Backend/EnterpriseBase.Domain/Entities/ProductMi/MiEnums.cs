@@ -84,6 +84,13 @@ public enum MiFundType
     KPD = 7
 }
 
+public enum MiRoundingMode
+{
+    HalfUp = 0,
+    RoundDown = 1,
+    RoundUp = 2
+}
+
 public enum MiCashAccountPurpose
 {
     Subscription = 0,

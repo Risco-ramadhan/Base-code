@@ -48,6 +48,11 @@ public static class ProductMiModelBuilderExtensions
         modelBuilder.ApplyConfiguration(new MiFundClientInstitutionProfileConfiguration());
         modelBuilder.ApplyConfiguration(new MiFundClientBankAccountConfiguration());
         modelBuilder.ApplyConfiguration(new MiFundClientBeneficialOwnerConfiguration());
+        modelBuilder.ApplyConfiguration(new MiFundClientFamilyMemberConfiguration());
+        modelBuilder.ApplyConfiguration(new MiFundClientHeirConfiguration());
+        modelBuilder.ApplyConfiguration(new MiFundClientShareholderConfiguration());
+        modelBuilder.ApplyConfiguration(new MiFundClientKeyPersonConfiguration());
+        modelBuilder.ApplyConfiguration(new MiFundClientAgentAssignmentConfiguration());
         modelBuilder.ApplyConfiguration(new MiFundClientDocumentConfiguration());
         modelBuilder.ApplyConfiguration(new MiClientRiskAssessmentConfiguration());
         modelBuilder.ApplyConfiguration(new MiClientAmendmentSnapshotConfiguration());
@@ -398,16 +403,47 @@ internal sealed class MiFundConfiguration : IEntityTypeConfiguration<MiFund>
         builder.Property(x => x.FundCode).HasMaxLength(40).IsRequired();
         builder.Property(x => x.FundName).HasMaxLength(250).IsRequired();
         builder.Property(x => x.FundType).HasConversion<string>().HasMaxLength(30).IsRequired();
+        builder.Property(x => x.FundCategory).HasMaxLength(40);
+        builder.Property(x => x.FundTypeInternal).HasMaxLength(40);
         builder.Property(x => x.SafekeepingAccountNo).HasMaxLength(80);
         builder.Property(x => x.SinvestCode).HasMaxLength(60);
+        builder.Property(x => x.FundSid).HasMaxLength(60);
+        builder.Property(x => x.InternalCode).HasMaxLength(50);
+        builder.Property(x => x.BloombergCode).HasMaxLength(50);
+        builder.Property(x => x.IsinCode).HasMaxLength(30);
+        builder.Property(x => x.NkpdName).HasMaxLength(200);
+        builder.Property(x => x.Npwp).HasMaxLength(40);
+        builder.Property(x => x.OjkLetterNo).HasMaxLength(120);
+        builder.Property(x => x.MaxUnits).HasPrecision(24, 4);
+
         builder.Property(x => x.ManagementFeePct).HasPrecision(9, 4);
         builder.Property(x => x.CustodyFeePct).HasPrecision(9, 4);
         builder.Property(x => x.MaxSubscriptionFeePct).HasPrecision(9, 4);
         builder.Property(x => x.MaxRedemptionFeePct).HasPrecision(9, 4);
         builder.Property(x => x.MaxSwitchingFeePct).HasPrecision(9, 4);
+        builder.Property(x => x.DefaultSubscriptionFeePct).HasPrecision(9, 4);
+        builder.Property(x => x.DefaultRedemptionFeePct).HasPrecision(9, 4);
+        builder.Property(x => x.DefaultSwitchingFeePct).HasPrecision(9, 4);
+        builder.Property(x => x.ManagementFeeMethod).HasMaxLength(40);
+        builder.Property(x => x.SharingFeeCalculation).HasMaxLength(40);
+        builder.Property(x => x.NavRoundingMode).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.UnitRoundingMode).HasConversion<string>().HasMaxLength(20).IsRequired();
+
+        builder.Property(x => x.MinInitialSubscription).HasPrecision(22, 4);
+        builder.Property(x => x.MinSubsequentSubscription).HasPrecision(22, 4);
+        builder.Property(x => x.MinRedemptionAmount).HasPrecision(22, 4);
+        builder.Property(x => x.MinRemainingBalanceUnits).HasPrecision(24, 10);
+        builder.Property(x => x.MinRemainingBalanceAmount).HasPrecision(22, 4);
+        builder.Property(x => x.MaxRedemptionPerDayPct).HasPrecision(9, 4);
+        builder.Property(x => x.MaxRedemptionPerDayAmount).HasPrecision(22, 4);
+        builder.Property(x => x.MaxSwitchingPerDayAmount).HasPrecision(22, 4);
+        builder.Property(x => x.MinSwitchOutAmount).HasPrecision(22, 4);
+        builder.Property(x => x.MinSwitchInAmount).HasPrecision(22, 4);
+
         builder.Property(x => x.Description).HasMaxLength(500);
         builder.HasOne(x => x.Currency).WithMany().HasForeignKey(x => x.CurrencyId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.CustodianBank).WithMany().HasForeignKey(x => x.CustodianBankId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.CustodianBankBranch).WithMany().HasForeignKey(x => x.CustodianBankBranchId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.FundCode).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }
@@ -565,11 +601,14 @@ internal sealed class MiFundClientConfiguration : IEntityTypeConfiguration<MiFun
         builder.Property(x => x.IfuaNumber).HasMaxLength(40);
         builder.Property(x => x.IfuaStatus).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(x => x.SuspensionReason).HasMaxLength(400);
+        builder.Property(x => x.ActiveStatusMaster).HasMaxLength(30);
+        builder.Property(x => x.ActiveStatusSubRek).HasMaxLength(30);
         builder.Property(x => x.AssetOwner).HasMaxLength(150);
         builder.Property(x => x.SellingAgentCode).HasMaxLength(60);
         builder.Property(x => x.KycStatementType).HasMaxLength(60);
         builder.Property(x => x.Description).HasMaxLength(500);
         builder.Property(x => x.EffectiveRiskAppetiteCode).HasMaxLength(40);
+        builder.Property(x => x.WeightedRiskScore).HasPrecision(9, 4);
         builder.Property(x => x.WatchlistMatchSummary).HasMaxLength(600);
 
         builder.HasOne(x => x.Agent).WithMany().HasForeignKey(x => x.AgentId).OnDelete(DeleteBehavior.Restrict);
@@ -589,22 +628,80 @@ internal sealed class MiFundClientIndividualProfileConfiguration : IEntityTypeCo
         builder.ToTable("MST_FundClientIndividualProfile");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.FullName).HasMaxLength(250).IsRequired();
+        builder.Property(x => x.FirstName).HasMaxLength(100);
+        builder.Property(x => x.MiddleName).HasMaxLength(100);
+        builder.Property(x => x.LastName).HasMaxLength(100);
+        builder.Property(x => x.IdentityType).HasMaxLength(30);
         builder.Property(x => x.NikNumber).HasMaxLength(40);
         builder.Property(x => x.PassportNumber).HasMaxLength(40);
         builder.Property(x => x.NpwpNumber).HasMaxLength(40);
         builder.Property(x => x.BirthPlace).HasMaxLength(120);
+        builder.Property(x => x.BirthCountry).HasMaxLength(10);
         builder.Property(x => x.Gender).HasMaxLength(20);
+        builder.Property(x => x.Religion).HasMaxLength(40);
+        builder.Property(x => x.MaritalStatus).HasMaxLength(30);
+        builder.Property(x => x.Education).HasMaxLength(60);
+        builder.Property(x => x.MothersMaidenName).HasMaxLength(150);
         builder.Property(x => x.Nationality).HasMaxLength(10).IsRequired();
-        builder.Property(x => x.IdentityCity).HasMaxLength(120);
-        builder.Property(x => x.IdentityAddress).HasMaxLength(500);
-        builder.Property(x => x.CorrespondenceAddress).HasMaxLength(500);
         builder.Property(x => x.Email).HasMaxLength(150);
         builder.Property(x => x.PhoneNumber).HasMaxLength(50);
+        builder.Property(x => x.MobilePhone).HasMaxLength(50);
+        builder.Property(x => x.FaxNumber).HasMaxLength(50);
+
+        builder.Property(x => x.IdentityCountry).HasMaxLength(10);
+        builder.Property(x => x.IdentityProvince).HasMaxLength(120);
+        builder.Property(x => x.IdentityCity).HasMaxLength(120);
+        builder.Property(x => x.IdentityDistrict).HasMaxLength(120);
+        builder.Property(x => x.IdentitySubDistrict).HasMaxLength(120);
+        builder.Property(x => x.IdentityRt).HasMaxLength(10);
+        builder.Property(x => x.IdentityRw).HasMaxLength(10);
+        builder.Property(x => x.IdentityZipCode).HasMaxLength(15);
+        builder.Property(x => x.IdentityAddress).HasMaxLength(500);
+
+        builder.Property(x => x.CorrespondenceCountry).HasMaxLength(10);
+        builder.Property(x => x.CorrespondenceProvince).HasMaxLength(120);
+        builder.Property(x => x.CorrespondenceCity).HasMaxLength(120);
+        builder.Property(x => x.CorrespondenceDistrict).HasMaxLength(120);
+        builder.Property(x => x.CorrespondenceSubDistrict).HasMaxLength(120);
+        builder.Property(x => x.CorrespondenceRt).HasMaxLength(10);
+        builder.Property(x => x.CorrespondenceRw).HasMaxLength(10);
+        builder.Property(x => x.CorrespondenceZipCode).HasMaxLength(15);
+        builder.Property(x => x.CorrespondenceAddress).HasMaxLength(500);
+
+        builder.Property(x => x.DomicileCountry).HasMaxLength(10);
+        builder.Property(x => x.DomicileProvince).HasMaxLength(120);
+        builder.Property(x => x.DomicileCity).HasMaxLength(120);
+        builder.Property(x => x.DomicileDistrict).HasMaxLength(120);
+        builder.Property(x => x.DomicileSubDistrict).HasMaxLength(120);
+        builder.Property(x => x.DomicileRt).HasMaxLength(10);
+        builder.Property(x => x.DomicileRw).HasMaxLength(10);
+        builder.Property(x => x.DomicileZipCode).HasMaxLength(15);
+        builder.Property(x => x.DomicileAddress).HasMaxLength(500);
+
         builder.Property(x => x.Occupation).HasMaxLength(150);
         builder.Property(x => x.EmployerName).HasMaxLength(200);
+        builder.Property(x => x.JobPosition).HasMaxLength(120);
         builder.Property(x => x.IncomeBracket).HasMaxLength(80);
+        builder.Property(x => x.AdditionalIncomeBracket).HasMaxLength(80);
         builder.Property(x => x.SourceOfFund).HasMaxLength(150);
+        builder.Property(x => x.SourceOfFundOther).HasMaxLength(200);
+        builder.Property(x => x.InvestmentObjective).HasMaxLength(150);
+        builder.Property(x => x.InvestmentObjectiveOther).HasMaxLength(200);
+        builder.Property(x => x.OfficeCountry).HasMaxLength(10);
+        builder.Property(x => x.OfficeProvince).HasMaxLength(120);
+        builder.Property(x => x.OfficeCity).HasMaxLength(120);
+        builder.Property(x => x.OfficeDistrict).HasMaxLength(120);
+        builder.Property(x => x.OfficeSubDistrict).HasMaxLength(120);
+        builder.Property(x => x.OfficeZipCode).HasMaxLength(15);
+        builder.Property(x => x.OfficeAddress).HasMaxLength(500);
+        builder.Property(x => x.OfficePhone).HasMaxLength(50);
+
+        builder.Property(x => x.FatcaStatus).HasMaxLength(50);
+        builder.Property(x => x.TinNumber).HasMaxLength(60);
+        builder.Property(x => x.ForeignTinNumber).HasMaxLength(60);
+        builder.Property(x => x.TinIssuanceCountry).HasMaxLength(10);
         builder.Property(x => x.FamilyRelationshipSummary).HasMaxLength(500);
+
         builder.HasOne(x => x.FundClient).WithOne(c => c.IndividualProfile).HasForeignKey<MiFundClientIndividualProfile>(x => x.FundClientId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.FundClientId).IsUnique().HasFilter("[IsDeleted] = 0");
         builder.HasQueryFilter(x => !x.IsDeleted);
@@ -618,20 +715,62 @@ internal sealed class MiFundClientInstitutionProfileConfiguration : IEntityTypeC
         builder.ToTable("MST_FundClientInstitutionProfile");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.CompanyName).HasMaxLength(250).IsRequired();
+        builder.Property(x => x.CompanyType).HasMaxLength(60);
+        builder.Property(x => x.Characteristic).HasMaxLength(80);
+        builder.Property(x => x.LineOfBusiness).HasMaxLength(120);
+        builder.Property(x => x.LineOfBusinessOther).HasMaxLength(200);
         builder.Property(x => x.DeedNumber).HasMaxLength(80);
+        builder.Property(x => x.EstablishmentPlace).HasMaxLength(120);
+        builder.Property(x => x.EstablishmentCountry).HasMaxLength(10);
         builder.Property(x => x.NpwpNumber).HasMaxLength(40);
         builder.Property(x => x.NibNumber).HasMaxLength(60);
+        builder.Property(x => x.SiupNumber).HasMaxLength(80);
+        builder.Property(x => x.SkdNumber).HasMaxLength(80);
         builder.Property(x => x.DomicileCountry).HasMaxLength(10).IsRequired();
         builder.Property(x => x.LegalForm).HasMaxLength(60);
         builder.Property(x => x.IndustrySector).HasMaxLength(120);
         builder.Property(x => x.AssetSizeBracket).HasMaxLength(80);
         builder.Property(x => x.IncomeBracket).HasMaxLength(80);
         builder.Property(x => x.AnnualRevenue).HasPrecision(22, 4);
+        builder.Property(x => x.AssetLast1Year).HasPrecision(22, 4);
+        builder.Property(x => x.AssetLast2Year).HasPrecision(22, 4);
+        builder.Property(x => x.AssetLast3Year).HasPrecision(22, 4);
+        builder.Property(x => x.OperatingProfitLast1Year).HasPrecision(22, 4);
+        builder.Property(x => x.OperatingProfitLast2Year).HasPrecision(22, 4);
+        builder.Property(x => x.OperatingProfitLast3Year).HasPrecision(22, 4);
+        builder.Property(x => x.SourceOfFund).HasMaxLength(150);
+        builder.Property(x => x.SourceOfFundOther).HasMaxLength(200);
+        builder.Property(x => x.InvestmentObjective).HasMaxLength(150);
+        builder.Property(x => x.InvestmentObjectiveOther).HasMaxLength(200);
+
+        builder.Property(x => x.CompanyCountry).HasMaxLength(10);
+        builder.Property(x => x.CompanyProvince).HasMaxLength(120);
+        builder.Property(x => x.CompanyCity).HasMaxLength(120);
+        builder.Property(x => x.CompanyDistrict).HasMaxLength(120);
+        builder.Property(x => x.CompanySubDistrict).HasMaxLength(120);
+        builder.Property(x => x.CompanyZipCode).HasMaxLength(15);
         builder.Property(x => x.OfficeAddress).HasMaxLength(500);
+
+        builder.Property(x => x.DomicileProvince).HasMaxLength(120);
+        builder.Property(x => x.DomicileCity).HasMaxLength(120);
+        builder.Property(x => x.DomicileDistrict).HasMaxLength(120);
+        builder.Property(x => x.DomicileSubDistrict).HasMaxLength(120);
+        builder.Property(x => x.DomicileZipCode).HasMaxLength(15);
+        builder.Property(x => x.DomicileAddress).HasMaxLength(500);
+
         builder.Property(x => x.ContactPersonName).HasMaxLength(150);
         builder.Property(x => x.ContactEmail).HasMaxLength(150);
         builder.Property(x => x.ContactPhone).HasMaxLength(50);
+        builder.Property(x => x.FaxNumber).HasMaxLength(50);
+        builder.Property(x => x.Website).HasMaxLength(200);
         builder.Property(x => x.AuthorizedSignatoryName).HasMaxLength(150);
+
+        builder.Property(x => x.FatcaStatus).HasMaxLength(60);
+        builder.Property(x => x.GiinNumber).HasMaxLength(60);
+        builder.Property(x => x.SubstantialUsOwnerName).HasMaxLength(200);
+        builder.Property(x => x.SubstantialUsOwnerAddress).HasMaxLength(400);
+        builder.Property(x => x.SubstantialUsOwnerTin).HasMaxLength(60);
+
         builder.HasOne(x => x.FundClient).WithOne(c => c.InstitutionProfile).HasForeignKey<MiFundClientInstitutionProfile>(x => x.FundClientId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.FundClientId).IsUnique().HasFilter("[IsDeleted] = 0");
         builder.HasQueryFilter(x => !x.IsDeleted);
@@ -646,6 +785,8 @@ internal sealed class MiFundClientBankAccountConfiguration : IEntityTypeConfigur
         builder.HasKey(x => x.Id);
         builder.Property(x => x.AccountNumber).HasMaxLength(60).IsRequired();
         builder.Property(x => x.AccountHolderName).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.BicCode).HasMaxLength(30);
+        builder.Property(x => x.BiMemberCode).HasMaxLength(30);
         builder.HasOne(x => x.FundClient).WithMany(c => c.BankAccounts).HasForeignKey(x => x.FundClientId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Bank).WithMany().HasForeignKey(x => x.BankId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.BankBranch).WithMany().HasForeignKey(x => x.BankBranchId).OnDelete(DeleteBehavior.Restrict);
@@ -660,13 +801,119 @@ internal sealed class MiFundClientBeneficialOwnerConfiguration : IEntityTypeConf
     {
         builder.ToTable("MST_FundClientBeneficialOwner");
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.BoKind).HasMaxLength(20).IsRequired();
         builder.Property(x => x.FullName).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Relationship).HasMaxLength(80);
         builder.Property(x => x.IdentityType).HasMaxLength(30);
         builder.Property(x => x.IdentityNumber).HasMaxLength(60);
         builder.Property(x => x.Nationality).HasMaxLength(10);
+        builder.Property(x => x.BirthPlace).HasMaxLength(120);
+        builder.Property(x => x.Email).HasMaxLength(150);
+        builder.Property(x => x.PhoneNumber).HasMaxLength(50);
+        builder.Property(x => x.Occupation).HasMaxLength(120);
+        builder.Property(x => x.IncomeBracket).HasMaxLength(80);
+        builder.Property(x => x.SourceOfFund).HasMaxLength(120);
+        builder.Property(x => x.Address).HasMaxLength(500);
+        builder.Property(x => x.CompanyType).HasMaxLength(60);
+        builder.Property(x => x.Characteristic).HasMaxLength(80);
+        builder.Property(x => x.LineOfBusiness).HasMaxLength(120);
+        builder.Property(x => x.NibNumber).HasMaxLength(60);
+        builder.Property(x => x.NpwpNumber).HasMaxLength(40);
         builder.Property(x => x.OwnershipPct).HasPrecision(9, 4);
         builder.HasOne(x => x.FundClient).WithMany(c => c.BeneficialOwners).HasForeignKey(x => x.FundClientId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasQueryFilter(x => !x.IsDeleted);
+    }
+}
+
+internal sealed class MiFundClientFamilyMemberConfiguration : IEntityTypeConfiguration<MiFundClientFamilyMember>
+{
+    public void Configure(EntityTypeBuilder<MiFundClientFamilyMember> builder)
+    {
+        builder.ToTable("MST_FundClientFamilyMember");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Relationship).HasMaxLength(60).IsRequired();
+        builder.Property(x => x.FullName).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.MobilePhone).HasMaxLength(50);
+        builder.Property(x => x.BirthPlace).HasMaxLength(120);
+        builder.Property(x => x.IdentityType).HasMaxLength(30);
+        builder.Property(x => x.IdentityNumber).HasMaxLength(60);
+        builder.Property(x => x.Occupation).HasMaxLength(120);
+        builder.Property(x => x.IncomeBracket).HasMaxLength(80);
+        builder.Property(x => x.SourceOfFund).HasMaxLength(120);
+        builder.Property(x => x.OfficeName).HasMaxLength(200);
+        builder.Property(x => x.JobPosition).HasMaxLength(120);
+        builder.Property(x => x.Address).HasMaxLength(500);
+        builder.HasOne(x => x.FundClient).WithMany(c => c.FamilyMembers).HasForeignKey(x => x.FundClientId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasQueryFilter(x => !x.IsDeleted);
+    }
+}
+
+internal sealed class MiFundClientHeirConfiguration : IEntityTypeConfiguration<MiFundClientHeir>
+{
+    public void Configure(EntityTypeBuilder<MiFundClientHeir> builder)
+    {
+        builder.ToTable("MST_FundClientHeir");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.FullName).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Relationship).HasMaxLength(60).IsRequired();
+        builder.Property(x => x.IdentityType).HasMaxLength(30);
+        builder.Property(x => x.IdentityNumber).HasMaxLength(60);
+        builder.Property(x => x.PhoneNumber).HasMaxLength(50);
+        builder.Property(x => x.AllocationPct).HasPrecision(9, 4);
+        builder.Property(x => x.Address).HasMaxLength(500);
+        builder.HasOne(x => x.FundClient).WithMany(c => c.Heirs).HasForeignKey(x => x.FundClientId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasQueryFilter(x => !x.IsDeleted);
+    }
+}
+
+internal sealed class MiFundClientShareholderConfiguration : IEntityTypeConfiguration<MiFundClientShareholder>
+{
+    public void Configure(EntityTypeBuilder<MiFundClientShareholder> builder)
+    {
+        builder.ToTable("MST_FundClientShareholder");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.ShareholderType).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.FullName).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Nationality).HasMaxLength(10);
+        builder.Property(x => x.IdentityOrNibNumber).HasMaxLength(60);
+        builder.Property(x => x.OwnershipPct).HasPrecision(9, 4);
+        builder.Property(x => x.RegisteredAddress).HasMaxLength(500);
+        builder.HasOne(x => x.FundClient).WithMany(c => c.Shareholders).HasForeignKey(x => x.FundClientId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasQueryFilter(x => !x.IsDeleted);
+    }
+}
+
+internal sealed class MiFundClientKeyPersonConfiguration : IEntityTypeConfiguration<MiFundClientKeyPerson>
+{
+    public void Configure(EntityTypeBuilder<MiFundClientKeyPerson> builder)
+    {
+        builder.ToTable("MST_FundClientKeyPerson");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.RoleType).HasMaxLength(30).IsRequired();
+        builder.Property(x => x.FullName).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.PositionTitle).HasMaxLength(120);
+        builder.Property(x => x.Email).HasMaxLength(150);
+        builder.Property(x => x.PhoneNumber).HasMaxLength(50);
+        builder.Property(x => x.BirthPlace).HasMaxLength(120);
+        builder.Property(x => x.Nationality).HasMaxLength(10);
+        builder.Property(x => x.IdentityType).HasMaxLength(30);
+        builder.Property(x => x.IdentityNumber).HasMaxLength(60);
+        builder.Property(x => x.NpwpNumber).HasMaxLength(40);
+        builder.Property(x => x.Address).HasMaxLength(500);
+        builder.HasOne(x => x.FundClient).WithMany(c => c.KeyPersons).HasForeignKey(x => x.FundClientId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasQueryFilter(x => !x.IsDeleted);
+    }
+}
+
+internal sealed class MiFundClientAgentAssignmentConfiguration : IEntityTypeConfiguration<MiFundClientAgentAssignment>
+{
+    public void Configure(EntityTypeBuilder<MiFundClientAgentAssignment> builder)
+    {
+        builder.ToTable("MST_FundClientAgentAssignment");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Remarks).HasMaxLength(400);
+        builder.HasOne(x => x.FundClient).WithMany(c => c.AgentAssignments).HasForeignKey(x => x.FundClientId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Agent).WithMany().HasForeignKey(x => x.AgentId).OnDelete(DeleteBehavior.Restrict);
         builder.HasQueryFilter(x => !x.IsDeleted);
     }
 }

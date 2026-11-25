@@ -47,11 +47,14 @@ public sealed record PromoteAperdResultDto(int PromotedCount, int SkippedCount, 
 // =========================================================================
 // Unified Unit Transactions (Subscription, Redemption, Switching, Transfer)
 // =========================================================================
+public sealed record UnitTransferRecipientInput(Guid RecipientClientId, decimal Units, string? Remarks = null);
+
 public sealed record MiUnitTransactionDto(
     Guid Id, DateOnly EntryDate, DateOnly NavDate, DateOnly? PaymentDate,
     MiUnitTransactionType TransactionType, MiUnitTransactionChannel TransactionChannel,
-    Guid FundId, string FundCode, string FundName, Guid? FundCashAccountId,
-    Guid? CounterpartFundId, string? CounterpartFundCode, Guid? LinkedSwitchPairId,
+    Guid FundId, string FundCode, string FundName, Guid? FundCashAccountId, string? FundCashAccountSummary,
+    Guid? CounterpartFundId, string? CounterpartFundCode, Guid? CounterpartCashAccountId, Guid? LinkedSwitchPairId,
+    Guid? TransferGroupId, string? TransferDirection, Guid? CounterpartClientId, string? CounterpartClientName,
     Guid FundClientId, string ClientCode, string ClientName, Guid? ClientBankAccountId, string? ClientBankSummary,
     Guid? AgentId, string? AgentName, Guid CurrencyId, string CurrencyCode,
     MiUnitInputMode InputMode, decimal GrossAmount, MiFeeType FeeType, MiFeeCalculationType FeeCalculationType,
@@ -70,7 +73,27 @@ public sealed record CreateMiUnitTransactionRequest(
     MiFeeType FeeType, MiFeeCalculationType FeeCalculationType, decimal FeeInputValue,
     decimal? OverrideNavPerUnit, decimal? CounterpartNavPerUnit,
     string? PaymentMethod, string? TransferType, string? SinvestReference, string? Description,
-    bool SubmitImmediately = false);
+    bool SubmitImmediately = false,
+    IReadOnlyList<UnitTransferRecipientInput>? TransferRecipients = null);
+
+public sealed record MiUnitTransactionPreviewContextDto(
+    Guid FundId, string FundCode, string CurrencyCode,
+    decimal NavPerUnit, string NavSource, decimal? CounterpartNavPerUnit,
+    decimal ClientCurrentUnits, bool IsInitialSubscription,
+    DateOnly DefaultPaymentDate, int DefaultRedemptionPaymentDays,
+    Guid? DefaultClientBankAccountId, Guid? DefaultAgentId,
+    bool ClientIsSuspended, bool ClientCantSubscribe, bool ClientCantRedeem, bool ClientCantSwitch,
+    bool ClientIsWatchlistFlagged, string? ClientEffectiveRiskCode, string? FundRequiredRiskCode,
+    bool FundAllowSwitching, bool FundIsDormant,
+    decimal MinInitialSubscription, decimal MinSubsequentSubscription,
+    decimal MinRedemptionAmount, decimal MinRemainingBalanceUnits, decimal MinRemainingBalanceAmount,
+    decimal? MaxRedemptionPerDayAmount, decimal? MaxSwitchingPerDayAmount,
+    decimal MinSwitchOutAmount, decimal MinSwitchInAmount,
+    decimal DefaultSubscriptionFeePct, decimal DefaultRedemptionFeePct, decimal DefaultSwitchingFeePct,
+    decimal MaxSubscriptionFeePct, decimal MaxRedemptionFeePct, decimal MaxSwitchingFeePct,
+    int NavDecimalPrecision, int UnitDecimalPlaces,
+    IReadOnlyList<MiClientBankAccountDto> ClientBankAccounts,
+    IReadOnlyList<MiFundCashAccountDto> FundCashAccounts);
 
 // =========================================================================
 // Distributed Income & Allocations

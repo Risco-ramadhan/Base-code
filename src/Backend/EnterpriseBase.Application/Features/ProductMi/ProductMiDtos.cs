@@ -130,17 +130,52 @@ public sealed record SaveMiAumMarketRequest(
 // =========================================================================
 public sealed record MiFundDto(
     Guid Id, string FundCode, string FundName, MiFundType FundType,
-    Guid CurrencyId, string CurrencyCode, Guid? CustodianBankId, string? CustodianBankName,
-    string? SafekeepingAccountNo, string? SinvestCode, DateOnly LaunchDate,
+    string? FundCategory, string? FundTypeInternal,
+    Guid CurrencyId, string CurrencyCode,
+    Guid? CustodianBankId, string? CustodianBankName,
+    Guid? CustodianBankBranchId, string? CustodianBankBranchName,
+    string? SafekeepingAccountNo, string? SinvestCode, string? FundSid,
+    string? InternalCode, string? BloombergCode, string? IsinCode, string? NkpdName,
+    string? Npwp, string? OjkLetterNo, decimal? MaxUnits,
+    DateOnly? IssueDate, DateOnly? EffectiveDate, DateOnly LaunchDate, DateOnly? MaturityDate,
     bool IsDormant, bool IsMultishareParent, bool IsSyariah,
-    decimal ManagementFeePct, decimal CustodyFeePct, decimal MaxSubscriptionFeePct, decimal MaxRedemptionFeePct, decimal MaxSwitchingFeePct,
-    int NavDecimalPrecision, string? Description, MiApprovableMeta Workflow);
+    bool NeedRecon, bool UseSinvestFee, bool UseInternalClosePrice,
+    bool IsHighRiskInvestment, bool IsNonWht, bool AllowSwitching,
+    decimal ManagementFeePct, decimal CustodyFeePct,
+    decimal MaxSubscriptionFeePct, decimal MaxRedemptionFeePct, decimal MaxSwitchingFeePct,
+    decimal DefaultSubscriptionFeePct, decimal DefaultRedemptionFeePct, decimal DefaultSwitchingFeePct,
+    string? ManagementFeeMethod, string? SharingFeeCalculation,
+    int DefaultRedemptionPaymentDays,
+    MiRoundingMode NavRoundingMode, int NavDecimalPrecision,
+    MiRoundingMode UnitRoundingMode, int UnitDecimalPlaces,
+    decimal MinInitialSubscription, decimal MinSubsequentSubscription,
+    decimal MinRedemptionAmount, decimal MinRemainingBalanceUnits, decimal MinRemainingBalanceAmount,
+    decimal? MaxRedemptionPerDayPct, decimal? MaxRedemptionPerDayAmount, decimal? MaxSwitchingPerDayAmount,
+    decimal MinSwitchOutAmount, decimal MinSwitchInAmount,
+    string? Description, MiApprovableMeta Workflow);
+
 public sealed record SaveMiFundRequest(
     string FundCode, string FundName, MiFundType FundType,
     Guid CurrencyId, Guid? CustodianBankId, string? SafekeepingAccountNo, string? SinvestCode, DateOnly LaunchDate,
     bool IsDormant, bool IsMultishareParent, bool IsSyariah,
     decimal ManagementFeePct, decimal CustodyFeePct, decimal MaxSubscriptionFeePct, decimal MaxRedemptionFeePct, decimal MaxSwitchingFeePct,
-    int NavDecimalPrecision, string? Description, bool SubmitImmediately = false);
+    int NavDecimalPrecision, string? Description, bool SubmitImmediately = false,
+    string? FundCategory = null, string? FundTypeInternal = null, Guid? CustodianBankBranchId = null,
+    string? FundSid = null, string? InternalCode = null, string? BloombergCode = null,
+    string? IsinCode = null, string? NkpdName = null, string? Npwp = null, string? OjkLetterNo = null, decimal? MaxUnits = null,
+    DateOnly? IssueDate = null, DateOnly? EffectiveDate = null, DateOnly? MaturityDate = null,
+    bool NeedRecon = true, bool UseSinvestFee = false, bool UseInternalClosePrice = false,
+    bool IsHighRiskInvestment = false, bool IsNonWht = false, bool AllowSwitching = true,
+    decimal DefaultSubscriptionFeePct = 0m, decimal DefaultRedemptionFeePct = 0m, decimal DefaultSwitchingFeePct = 0m,
+    string? ManagementFeeMethod = "DailyNav", string? SharingFeeCalculation = "DailyAum",
+    int DefaultRedemptionPaymentDays = 2,
+    MiRoundingMode NavRoundingMode = MiRoundingMode.HalfUp,
+    MiRoundingMode UnitRoundingMode = MiRoundingMode.RoundDown,
+    int UnitDecimalPlaces = 4,
+    decimal MinInitialSubscription = 100_000m, decimal MinSubsequentSubscription = 100_000m,
+    decimal MinRedemptionAmount = 0m, decimal MinRemainingBalanceUnits = 0m, decimal MinRemainingBalanceAmount = 0m,
+    decimal? MaxRedemptionPerDayPct = null, decimal? MaxRedemptionPerDayAmount = null, decimal? MaxSwitchingPerDayAmount = null,
+    decimal MinSwitchOutAmount = 0m, decimal MinSwitchInAmount = 0m);
 
 public sealed record MiFundCashAccountDto(
     Guid Id, Guid FundId, string FundCode, Guid BankId, string BankName, Guid? BankBranchId, string? BankBranchName,
@@ -199,28 +234,111 @@ public sealed record MiFundRiskProfileRuleDto(
 public sealed record SaveMiFundRiskProfileRuleRequest(
     Guid FundId, Guid RiskAppetiteTierId, string? Notes, bool SubmitImmediately = false);
 
-// Fund Clients & KYC
+// Fund Clients & KYC (Complex Freedcamp-Parity Structures)
 public sealed record MiClientIndividualProfileDto(
     string FullName, string? NikNumber, string? PassportNumber, string? NpwpNumber, string? BirthPlace, DateOnly? BirthDate,
     string? Gender, string Nationality, string? IdentityCity, string? IdentityAddress, string? CorrespondenceAddress,
     string? Email, string? PhoneNumber, string? Occupation, string? EmployerName, string? IncomeBracket, string? SourceOfFund,
-    bool IsPep, string? FamilyRelationshipSummary);
+    bool IsPep, string? FamilyRelationshipSummary,
+    string? FirstName = null, string? MiddleName = null, string? LastName = null,
+    string? IdentityType = "KTP", DateOnly? IdentityRegDate = null, DateOnly? IdentityExpDate = null, bool IdentityLifetime = true,
+    DateOnly? NpwpRegDate = null, string? BirthCountry = "ID", string? Religion = null, string? MaritalStatus = null,
+    string? Education = null, string? MothersMaidenName = null, string? MobilePhone = null, string? FaxNumber = null,
+    string? IdentityCountry = "ID", string? IdentityProvince = null, string? IdentityDistrict = null, string? IdentitySubDistrict = null,
+    string? IdentityRt = null, string? IdentityRw = null, string? IdentityZipCode = null,
+    bool CorrespondenceSameAsIdentity = true, string? CorrespondenceCountry = "ID", string? CorrespondenceProvince = null,
+    string? CorrespondenceCity = null, string? CorrespondenceDistrict = null, string? CorrespondenceSubDistrict = null,
+    string? CorrespondenceRt = null, string? CorrespondenceRw = null, string? CorrespondenceZipCode = null,
+    bool DomicileSameAsIdentity = true, string? DomicileCountry = "ID", string? DomicileProvince = null,
+    string? DomicileCity = null, string? DomicileDistrict = null, string? DomicileSubDistrict = null,
+    string? DomicileRt = null, string? DomicileRw = null, string? DomicileZipCode = null, string? DomicileAddress = null,
+    string? JobPosition = null, int? LengthOfEmploymentMonths = null, string? AdditionalIncomeBracket = null,
+    string? SourceOfFundOther = null, string? InvestmentObjective = null, string? InvestmentObjectiveOther = null,
+    string? OfficeCountry = "ID", string? OfficeProvince = null, string? OfficeCity = null,
+    string? OfficeDistrict = null, string? OfficeSubDistrict = null, string? OfficeZipCode = null,
+    string? OfficeAddress = null, string? OfficePhone = null,
+    bool IsUsPerson = false, string? FatcaStatus = null, string? TinNumber = null, string? ForeignTinNumber = null, string? TinIssuanceCountry = null);
 
 public sealed record MiClientInstitutionProfileDto(
     string CompanyName, string? DeedNumber, DateOnly? DeedDate, string? NpwpNumber, string? NibNumber, string DomicileCountry,
     string? LegalForm, string? IndustrySector, string? AssetSizeBracket, string? IncomeBracket, decimal? AnnualRevenue,
-    string? OfficeAddress, string? ContactPersonName, string? ContactEmail, string? ContactPhone, string? AuthorizedSignatoryName);
+    string? OfficeAddress, string? ContactPersonName, string? ContactEmail, string? ContactPhone, string? AuthorizedSignatoryName,
+    string? CompanyType = null, string? Characteristic = null, string? LineOfBusiness = null, string? LineOfBusinessOther = null,
+    string? EstablishmentPlace = null, DateOnly? EstablishmentDate = null, string? EstablishmentCountry = "ID",
+    DateOnly? NpwpRegDate = null, string? SiupNumber = null, DateOnly? SiupExpDate = null, string? SkdNumber = null, DateOnly? SkdExpDate = null,
+    decimal? AssetLast1Year = null, decimal? AssetLast2Year = null, decimal? AssetLast3Year = null,
+    decimal? OperatingProfitLast1Year = null, decimal? OperatingProfitLast2Year = null, decimal? OperatingProfitLast3Year = null,
+    string? SourceOfFund = null, string? SourceOfFundOther = null, string? InvestmentObjective = null, string? InvestmentObjectiveOther = null,
+    string? CompanyCountry = "ID", string? CompanyProvince = null, string? CompanyCity = null,
+    string? CompanyDistrict = null, string? CompanySubDistrict = null, string? CompanyZipCode = null,
+    bool DomicileSameAsCompany = true, string? DomicileProvince = null, string? DomicileCity = null,
+    string? DomicileDistrict = null, string? DomicileSubDistrict = null, string? DomicileZipCode = null, string? DomicileAddress = null,
+    string? FaxNumber = null, string? Website = null,
+    string? FatcaStatus = null, string? GiinNumber = null,
+    string? SubstantialUsOwnerName = null, string? SubstantialUsOwnerAddress = null, string? SubstantialUsOwnerTin = null);
 
 public sealed record MiClientBankAccountDto(
     Guid Id, Guid BankId, string BankName, Guid? BankBranchId, string? BankBranchName,
-    Guid CurrencyId, string CurrencyCode, string AccountNumber, string AccountHolderName, bool IsDefaultRedemption);
+    Guid CurrencyId, string CurrencyCode, string AccountNumber, string AccountHolderName,
+    string? BicCode, string? BiMemberCode, bool IsDefaultRedemption);
 public sealed record SaveMiClientBankAccountInput(
-    Guid BankId, Guid? BankBranchId, Guid CurrencyId, string AccountNumber, string AccountHolderName, bool IsDefaultRedemption);
+    Guid BankId, Guid? BankBranchId, Guid CurrencyId, string AccountNumber, string AccountHolderName, bool IsDefaultRedemption,
+    string? BicCode = null, string? BiMemberCode = null);
 
 public sealed record MiClientBeneficialOwnerDto(
-    Guid Id, string FullName, string? Relationship, string? IdentityType, string? IdentityNumber, string? Nationality, decimal? OwnershipPct, bool IsPep);
+    Guid Id, string BoKind, string FullName, string? Relationship, string? IdentityType, string? IdentityNumber, DateOnly? IdentityExpDate,
+    string? Nationality, string? BirthPlace, DateOnly? BirthDate, string? Email, string? PhoneNumber,
+    string? Occupation, string? IncomeBracket, string? SourceOfFund, string? Address,
+    string? CompanyType, string? Characteristic, string? LineOfBusiness, string? NibNumber, string? NpwpNumber,
+    decimal? OwnershipPct, bool IsPep);
 public sealed record SaveMiClientBeneficialOwnerInput(
-    string FullName, string? Relationship, string? IdentityType, string? IdentityNumber, string? Nationality, decimal? OwnershipPct, bool IsPep);
+    string FullName, string? Relationship, string? IdentityType, string? IdentityNumber, string? Nationality, decimal? OwnershipPct, bool IsPep,
+    string BoKind = "Individual", DateOnly? IdentityExpDate = null, string? BirthPlace = null, DateOnly? BirthDate = null,
+    string? Email = null, string? PhoneNumber = null, string? Occupation = null, string? IncomeBracket = null,
+    string? SourceOfFund = null, string? Address = null, string? CompanyType = null, string? Characteristic = null,
+    string? LineOfBusiness = null, string? NibNumber = null, string? NpwpNumber = null);
+
+public sealed record MiClientFamilyMemberDto(
+    Guid Id, string Relationship, string FullName, string? MobilePhone, string? BirthPlace, DateOnly? BirthDate,
+    string? IdentityType, string? IdentityNumber, string? Occupation, string? IncomeBracket,
+    string? SourceOfFund, string? OfficeName, string? JobPosition, string? Address);
+public sealed record SaveMiClientFamilyMemberInput(
+    string Relationship, string FullName, string? MobilePhone = null, string? BirthPlace = null, DateOnly? BirthDate = null,
+    string? IdentityType = null, string? IdentityNumber = null, string? Occupation = null, string? IncomeBracket = null,
+    string? SourceOfFund = null, string? OfficeName = null, string? JobPosition = null, string? Address = null);
+
+public sealed record MiClientHeirDto(
+    Guid Id, string FullName, string Relationship, string? IdentityType, string? IdentityNumber,
+    string? PhoneNumber, decimal? AllocationPct, string? Address);
+public sealed record SaveMiClientHeirInput(
+    string FullName, string Relationship, string? IdentityType = null, string? IdentityNumber = null,
+    string? PhoneNumber = null, decimal? AllocationPct = null, string? Address = null);
+
+public sealed record MiClientShareholderDto(
+    Guid Id, string ShareholderType, string FullName, string? Nationality, string? IdentityOrNibNumber,
+    DateOnly? RegistrationDate, decimal OwnershipPct, bool IsPep, string? RegisteredAddress);
+public sealed record SaveMiClientShareholderInput(
+    string ShareholderType, string FullName, decimal OwnershipPct, string? Nationality = "ID",
+    string? IdentityOrNibNumber = null, DateOnly? RegistrationDate = null, bool IsPep = false, string? RegisteredAddress = null);
+
+public sealed record MiClientKeyPersonDto(
+    Guid Id, string RoleType, string FullName, string? PositionTitle, string? Email, string? PhoneNumber,
+    string? BirthPlace, DateOnly? BirthDate, string? Nationality, string? IdentityType, string? IdentityNumber,
+    DateOnly? IdentityExpDate, string? NpwpNumber, bool IsPep, string? Address);
+public sealed record SaveMiClientKeyPersonInput(
+    string RoleType, string FullName, string? PositionTitle = null, string? Email = null, string? PhoneNumber = null,
+    string? BirthPlace = null, DateOnly? BirthDate = null, string? Nationality = "ID", string? IdentityType = "KTP",
+    string? IdentityNumber = null, DateOnly? IdentityExpDate = null, string? NpwpNumber = null, bool IsPep = false, string? Address = null);
+
+public sealed record MiClientAgentAssignmentDto(
+    Guid Id, Guid AgentId, string AgentCode, string AgentName, DateOnly EffectiveDate, bool IsPrimary, string? Remarks);
+public sealed record SaveMiClientAgentAssignmentInput(
+    Guid AgentId, DateOnly EffectiveDate, bool IsPrimary = false, string? Remarks = null);
+
+public sealed record MiClientDocumentDto(
+    Guid Id, string DocumentType, string DocumentNumber, string? FileName, string? StoragePath, DateOnly? ExpiryDate, bool IsVerified);
+public sealed record SaveMiClientDocumentInput(
+    string DocumentType, string DocumentNumber, string? FileName = null, string? StoragePath = null, DateOnly? ExpiryDate = null, bool IsVerified = false);
 
 public sealed record MiClientRiskAssessmentDto(
     Guid Id, DateTime AssessmentDate, int TotalScore, Guid ComputedRiskTierId, string ComputedRiskTierCode, string ComputedRiskTierName,
@@ -232,20 +350,30 @@ public sealed record MiClientAmendmentSnapshotDto(
 public sealed record MiFundClientListItemDto(
     Guid Id, string ClientCode, string? CifNumber, MiInvestorType InvestorType, MiSalesChannel SalesChannel,
     Guid? AgentId, string? AgentName, string DisplayName, string? SidNumber, string? IfuaNumber, MiIfuaStatus IfuaStatus,
-    bool IsActive, bool IsSuspended, bool OnlineFlag, string? EffectiveRiskAppetiteCode,
+    bool IsActive, bool IsSuspended, bool CantSubscribe, bool CantRedeem, bool CantSwitch, bool IsAffiliated,
+    bool OnlineFlag, string? EffectiveRiskAppetiteCode, decimal? WeightedRiskScore,
     bool IsWatchlistFlagged, string? WatchlistMatchSummary, DateTime? LastAmendmentAt, MiApprovableMeta Workflow);
 
 public sealed record MiFundClientDetailDto(
     Guid Id, string ClientCode, string? CifNumber, MiInvestorType InvestorType, MiSalesChannel SalesChannel,
     Guid? AgentId, string? AgentName, string DisplayName, string? SidNumber, string? IfuaNumber, MiIfuaStatus IfuaStatus,
-    bool IsActive, bool IsSuspended, string? SuspensionReason, bool OnlineFlag, string? AssetOwner,
+    bool IsActive, bool IsSuspended, string? SuspensionReason,
+    bool CantSubscribe, bool CantRedeem, bool CantSwitch, bool IsAffiliated,
+    DateOnly? OpeningDateSinvest, DateOnly? DeactivationDate, string? ActiveStatusMaster, string? ActiveStatusSubRek,
+    bool OnlineFlag, string? AssetOwner,
     bool IsSellingAgent, string? SellingAgentCode, string? KycStatementType, string? Description,
-    DateTime? LastAmendmentAt, Guid? ActiveRiskAssessmentId, Guid? EffectiveRiskTierId, string? EffectiveRiskAppetiteCode,
+    DateTime? LastAmendmentAt, Guid? ActiveRiskAssessmentId, Guid? EffectiveRiskTierId, string? EffectiveRiskAppetiteCode, decimal? WeightedRiskScore,
     bool IsWatchlistFlagged, string? WatchlistMatchSummary,
     MiClientIndividualProfileDto? IndividualProfile,
     MiClientInstitutionProfileDto? InstitutionProfile,
     IReadOnlyList<MiClientBankAccountDto> BankAccounts,
     IReadOnlyList<MiClientBeneficialOwnerDto> BeneficialOwners,
+    IReadOnlyList<MiClientFamilyMemberDto> FamilyMembers,
+    IReadOnlyList<MiClientHeirDto> Heirs,
+    IReadOnlyList<MiClientShareholderDto> Shareholders,
+    IReadOnlyList<MiClientKeyPersonDto> KeyPersons,
+    IReadOnlyList<MiClientAgentAssignmentDto> AgentAssignments,
+    IReadOnlyList<MiClientDocumentDto> Documents,
     IReadOnlyList<MiClientRiskAssessmentDto> RiskAssessments,
     IReadOnlyList<MiClientAmendmentSnapshotDto> Amendments,
     MiApprovableMeta Workflow);
@@ -259,8 +387,24 @@ public sealed record SaveMiFundClientRequest(
     MiClientInstitutionProfileDto? InstitutionProfile,
     IReadOnlyList<SaveMiClientBankAccountInput> BankAccounts,
     IReadOnlyList<SaveMiClientBeneficialOwnerInput> BeneficialOwners,
-    bool SubmitImmediately = false);
+    bool SubmitImmediately = false,
+    bool CantSubscribe = false, bool CantRedeem = false, bool CantSwitch = false, bool IsAffiliated = false,
+    DateOnly? OpeningDateSinvest = null, DateOnly? DeactivationDate = null,
+    string? ActiveStatusMaster = "Active", string? ActiveStatusSubRek = "Active",
+    IReadOnlyList<SaveMiClientFamilyMemberInput>? FamilyMembers = null,
+    IReadOnlyList<SaveMiClientHeirInput>? Heirs = null,
+    IReadOnlyList<SaveMiClientShareholderInput>? Shareholders = null,
+    IReadOnlyList<SaveMiClientKeyPersonInput>? KeyPersons = null,
+    IReadOnlyList<SaveMiClientAgentAssignmentInput>? AgentAssignments = null,
+    IReadOnlyList<SaveMiClientDocumentInput>? Documents = null);
 
 public sealed record UpdateClientSidIfuaRequest(string? SidNumber, string? IfuaNumber, MiIfuaStatus IfuaStatus, string? Remarks);
 public sealed record ToggleClientSuspendRequest(bool IsSuspended, string Reason);
 public sealed record SubmitClientRiskAssessmentRequest(IReadOnlyList<Guid> SelectedOptionIds, string? Notes);
+public sealed record GenerateWeightedRiskProfileRequest(
+    decimal Factor1Score, // Individual: Occupation (1-5) | Institution: Characteristic (1-5)
+    decimal Factor2Score, // Individual: FundType (1-5)   | Institution: LineOfBusiness (1-5)
+    decimal Factor3Score, // Individual: Domicile (1-5)   | Institution: FundType (1-5)
+    decimal Factor4Score, // Individual: Channel (1-5)    | Institution: Domicile (1-5)
+    decimal? Factor5Score = null, // Institution only: Channel (1-5)
+    string? Notes = null);

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using EnterpriseBase.Application.Common.Interfaces;
 using EnterpriseBase.Application.Features.ProductMi;
 using EnterpriseBase.Domain.Entities;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseBase.Infrastructure.Services;
 
-public sealed class ProductMiFundAndKycService(
+public sealed partial class ProductMiFundAndKycService(
     AppDbContext dbContext,
     ProductMiReferenceService refService,
     DocumentSequenceService sequenceService,
@@ -19,39 +20,151 @@ public sealed class ProductMiFundAndKycService(
     public const string MenuClients = "MI_CLIENTS";
     public const string MenuCompliance = "MI_COMPLIANCE";
 
+    [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.IgnoreCase)]
+    private static partial Regex EmailRegex();
+
+    [GeneratedRegex(@"^[A-Z]{2}[A-Z0-9]{9}[0-9]$", RegexOptions.IgnoreCase)]
+    private static partial Regex IsinRegex();
+
+    private static string DigitsOnly(string? s) => string.IsNullOrWhiteSpace(s) ? string.Empty : new string(s.Where(char.IsDigit).ToArray());
+
     // =========================================================================
     // 1. Funds, Cash Accounts, Multi-Share Class & Agents
     // =========================================================================
     public async Task<IReadOnlyList<MiFundDto>> GetFundsAsync(ApprovalStatus? status, bool? includeDormant, string? search, CancellationToken ct)
     {
-        var q = dbContext.MiFunds.AsNoTracking().Include(x => x.Currency).Include(x => x.CustodianBank).AsQueryable();
+        var q = dbContext.MiFunds.AsNoTracking()
+            .Include(x => x.Currency)
+            .Include(x => x.CustodianBank)
+            .Include(x => x.CustodianBankBranch)
+            .AsQueryable();
         if (status.HasValue) q = q.Where(x => x.ApprovalStatus == status.Value);
         if (includeDormant == false) q = q.Where(x => !x.IsDormant);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
-            q = q.Where(x => x.FundCode.ToLower().Contains(s) || x.FundName.ToLower().Contains(s));
+            q = q.Where(x =>
+                x.FundCode.ToLower().Contains(s) ||
+                x.FundName.ToLower().Contains(s) ||
+                (x.SinvestCode != null && x.SinvestCode.ToLower().Contains(s)) ||
+                (x.IsinCode != null && x.IsinCode.ToLower().Contains(s)));
         }
 
         return (await q.OrderBy(x => x.FundCode).ToListAsync(ct))
             .Select(x => new MiFundDto(
                 x.Id, x.FundCode, x.FundName, x.FundType,
-                x.CurrencyId, x.Currency.Code, x.CustodianBankId, x.CustodianBank?.Name,
-                x.SafekeepingAccountNo, x.SinvestCode, x.LaunchDate,
+                x.FundCategory, x.FundTypeInternal,
+                x.CurrencyId, x.Currency.Code,
+                x.CustodianBankId, x.CustodianBank?.Name,
+                x.CustodianBankBranchId, x.CustodianBankBranch?.Name,
+                x.SafekeepingAccountNo, x.SinvestCode, x.FundSid,
+                x.InternalCode, x.BloombergCode, x.IsinCode, x.NkpdName,
+                x.Npwp, x.OjkLetterNo, x.MaxUnits,
+                x.IssueDate, x.EffectiveDate, x.LaunchDate, x.MaturityDate,
                 x.IsDormant, x.IsMultishareParent, x.IsSyariah,
-                x.ManagementFeePct, x.CustodyFeePct, x.MaxSubscriptionFeePct, x.MaxRedemptionFeePct, x.MaxSwitchingFeePct,
-                x.NavDecimalPrecision, x.Description, ProductMiReferenceService.MapMeta(x)))
+                x.NeedRecon, x.UseSinvestFee, x.UseInternalClosePrice,
+                x.IsHighRiskInvestment, x.IsNonWht, x.AllowSwitching,
+                x.ManagementFeePct, x.CustodyFeePct,
+                x.MaxSubscriptionFeePct, x.MaxRedemptionFeePct, x.MaxSwitchingFeePct,
+                x.DefaultSubscriptionFeePct, x.DefaultRedemptionFeePct, x.DefaultSwitchingFeePct,
+                x.ManagementFeeMethod, x.SharingFeeCalculation,
+                x.DefaultRedemptionPaymentDays,
+                x.NavRoundingMode, x.NavDecimalPrecision,
+                x.UnitRoundingMode, x.UnitDecimalPlaces,
+                x.MinInitialSubscription, x.MinSubsequentSubscription,
+                x.MinRedemptionAmount, x.MinRemainingBalanceUnits, x.MinRemainingBalanceAmount,
+                x.MaxRedemptionPerDayPct, x.MaxRedemptionPerDayAmount, x.MaxSwitchingPerDayAmount,
+                x.MinSwitchOutAmount, x.MinSwitchInAmount,
+                x.Description, ProductMiReferenceService.MapMeta(x)))
             .ToList();
     }
 
     public async Task<MiFundDto> SaveFundAsync(Guid? id, SaveMiFundRequest req, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(req.FundCode) || string.IsNullOrWhiteSpace(req.FundName))
-            throw new ValidationException("Fund Code and Fund Name are required.");
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(req.FundCode)) errors.Add("Fund Code is required.");
+        if (string.IsNullOrWhiteSpace(req.FundName)) errors.Add("Fund Name is required.");
+        if (req.CurrencyId == Guid.Empty) errors.Add("Currency is required.");
+
+        // Date consistency validations
+        if (req.IssueDate.HasValue && req.EffectiveDate.HasValue && req.IssueDate > req.EffectiveDate)
+            errors.Add("Issue Date cannot be after OJK Effective Date.");
+        if (req.EffectiveDate.HasValue && req.EffectiveDate > req.LaunchDate)
+            errors.Add("OJK Effective Date cannot be after Launch Date.");
+        if (req.MaturityDate.HasValue && req.MaturityDate <= req.LaunchDate)
+            errors.Add("Maturity Date must be strictly after Launch Date.");
+        if (req.FundType == MiFundType.Protected && !req.MaturityDate.HasValue)
+            errors.Add("Maturity Date is mandatory for Protected (Terproteksi) funds.");
+
+        // Fee range & consistency validations
+        void CheckPct(decimal val, string label) { if (val < 0m || val > 100m) errors.Add($"{label} must be between 0% and 100%."); }
+        CheckPct(req.ManagementFeePct, "Management Fee %");
+        CheckPct(req.CustodyFeePct, "Custody Fee %");
+        CheckPct(req.MaxSubscriptionFeePct, "Max Subscription Fee %");
+        CheckPct(req.MaxRedemptionFeePct, "Max Redemption Fee %");
+        CheckPct(req.MaxSwitchingFeePct, "Max Switching Fee %");
+        CheckPct(req.DefaultSubscriptionFeePct, "Default Subscription Fee %");
+        CheckPct(req.DefaultRedemptionFeePct, "Default Redemption Fee %");
+        CheckPct(req.DefaultSwitchingFeePct, "Default Switching Fee %");
+
+        if (req.MaxSubscriptionFeePct > 0 && req.DefaultSubscriptionFeePct > req.MaxSubscriptionFeePct)
+            errors.Add("Default Subscription Fee % cannot exceed Max Subscription Fee %.");
+        if (req.MaxRedemptionFeePct > 0 && req.DefaultRedemptionFeePct > req.MaxRedemptionFeePct)
+            errors.Add("Default Redemption Fee % cannot exceed Max Redemption Fee %.");
+        if (req.MaxSwitchingFeePct > 0 && req.DefaultSwitchingFeePct > req.MaxSwitchingFeePct)
+            errors.Add("Default Switching Fee % cannot exceed Max Switching Fee %.");
+
+        // Precision, Settlement & Threshold validations
+        if (req.NavDecimalPrecision is < 2 or > 10) errors.Add("NAV Decimal Precision must be between 2 and 10.");
+        if (req.UnitDecimalPlaces is < 2 or > 10) errors.Add("Unit Decimal Places must be between 2 and 10.");
+        if (req.DefaultRedemptionPaymentDays is < 0 or > 14) errors.Add("Default Redemption Payment Days (T+N) must be between 0 and 14.");
+        if (req.MaxUnits.HasValue && req.MaxUnits.Value <= 0) errors.Add("Max Units must be greater than zero.");
+        if (req.MinInitialSubscription < 0 || req.MinSubsequentSubscription < 0 || req.MinRedemptionAmount < 0 ||
+            req.MinRemainingBalanceUnits < 0 || req.MinRemainingBalanceAmount < 0 ||
+            req.MinSwitchOutAmount < 0 || req.MinSwitchInAmount < 0)
+            errors.Add("Transaction threshold amounts/units cannot be negative.");
+        if (req.MinInitialSubscription > 0 && req.MinSubsequentSubscription > req.MinInitialSubscription)
+            errors.Add("Min Subsequent Subscription cannot exceed Min Initial Subscription.");
+        if (req.MaxRedemptionPerDayPct.HasValue && (req.MaxRedemptionPerDayPct.Value <= 0 || req.MaxRedemptionPerDayPct.Value > 100))
+            errors.Add("Max Redemption Per Day % must be between 0.01% and 100%.");
+        if (req.MaxRedemptionPerDayAmount.HasValue && req.MaxRedemptionPerDayAmount.Value <= 0)
+            errors.Add("Max Redemption Per Day Amount must be > 0.");
+        if (req.MaxSwitchingPerDayAmount.HasValue && req.MaxSwitchingPerDayAmount.Value <= 0)
+            errors.Add("Max Switching Per Day Amount must be > 0.");
+
+        // Format validations (NPWP 15/16 digits, ISIN 12 chars)
+        if (!string.IsNullOrWhiteSpace(req.Npwp))
+        {
+            var npwpDigits = DigitsOnly(req.Npwp);
+            if (npwpDigits.Length is not (15 or 16))
+                errors.Add("Fund NPWP must contain 15 or 16 digits.");
+        }
+        if (!string.IsNullOrWhiteSpace(req.IsinCode) && !IsinRegex().IsMatch(req.IsinCode.Trim()))
+            errors.Add("ISIN Code must follow ISO 6166 format (12 alphanumeric characters, e.g. IDN000123401).");
+
+        // Branch must match selected custodian bank
+        if (req.CustodianBankBranchId.HasValue)
+        {
+            var branch = await dbContext.MiBankBranches.AsNoTracking().FirstOrDefaultAsync(b => b.Id == req.CustodianBankBranchId.Value, ct);
+            if (branch is null)
+                errors.Add("Selected Custodian Bank Branch not found.");
+            else if (req.CustodianBankId.HasValue && branch.BankId != req.CustodianBankId.Value)
+                errors.Add("Custodian Bank Branch does not belong to the selected Custodian Bank.");
+        }
+
+        if (errors.Count > 0)
+            throw new ValidationException(string.Join(" | ", errors));
 
         var code = req.FundCode.Trim().ToUpperInvariant();
         if (await dbContext.MiFunds.AnyAsync(x => x.FundCode == code && x.Id != id, ct))
             throw new ConflictException($"Fund Code '{code}' already exists.");
+
+        if (!string.IsNullOrWhiteSpace(req.SinvestCode))
+        {
+            var sinv = req.SinvestCode.Trim().ToUpperInvariant();
+            if (await dbContext.MiFunds.AnyAsync(x => x.SinvestCode == sinv && x.Id != id, ct))
+                throw new ConflictException($"S-INVEST Code '{sinv}' is already registered on another fund.");
+        }
 
         MiFund e;
         if (id.HasValue)
@@ -68,20 +181,62 @@ public sealed class ProductMiFundAndKycService(
         e.FundCode = code;
         e.FundName = req.FundName.Trim();
         e.FundType = req.FundType;
+        e.FundCategory = req.FundCategory?.Trim();
+        e.FundTypeInternal = req.FundTypeInternal?.Trim();
         e.CurrencyId = req.CurrencyId;
         e.CustodianBankId = req.CustodianBankId;
+        e.CustodianBankBranchId = req.CustodianBankBranchId;
         e.SafekeepingAccountNo = req.SafekeepingAccountNo?.Trim();
         e.SinvestCode = req.SinvestCode?.Trim().ToUpperInvariant();
+        e.FundSid = req.FundSid?.Trim().ToUpperInvariant();
+        e.InternalCode = req.InternalCode?.Trim().ToUpperInvariant();
+        e.BloombergCode = req.BloombergCode?.Trim().ToUpperInvariant();
+        e.IsinCode = req.IsinCode?.Trim().ToUpperInvariant();
+        e.NkpdName = req.NkpdName?.Trim();
+        e.Npwp = req.Npwp?.Trim();
+        e.OjkLetterNo = req.OjkLetterNo?.Trim();
+        e.MaxUnits = req.MaxUnits;
+        e.IssueDate = req.IssueDate;
+        e.EffectiveDate = req.EffectiveDate;
         e.LaunchDate = req.LaunchDate;
+        e.MaturityDate = req.MaturityDate;
+
         e.IsDormant = req.IsDormant;
         e.IsMultishareParent = req.IsMultishareParent;
         e.IsSyariah = req.IsSyariah;
+        e.NeedRecon = req.NeedRecon;
+        e.UseSinvestFee = req.UseSinvestFee;
+        e.UseInternalClosePrice = req.UseInternalClosePrice;
+        e.IsHighRiskInvestment = req.IsHighRiskInvestment;
+        e.IsNonWht = req.IsNonWht;
+        e.AllowSwitching = req.AllowSwitching;
+
         e.ManagementFeePct = req.ManagementFeePct;
         e.CustodyFeePct = req.CustodyFeePct;
         e.MaxSubscriptionFeePct = req.MaxSubscriptionFeePct;
         e.MaxRedemptionFeePct = req.MaxRedemptionFeePct;
         e.MaxSwitchingFeePct = req.MaxSwitchingFeePct;
+        e.DefaultSubscriptionFeePct = req.DefaultSubscriptionFeePct;
+        e.DefaultRedemptionFeePct = req.DefaultRedemptionFeePct;
+        e.DefaultSwitchingFeePct = req.DefaultSwitchingFeePct;
+        e.ManagementFeeMethod = req.ManagementFeeMethod?.Trim();
+        e.SharingFeeCalculation = req.SharingFeeCalculation?.Trim();
+        e.DefaultRedemptionPaymentDays = req.DefaultRedemptionPaymentDays;
+        e.NavRoundingMode = req.NavRoundingMode;
         e.NavDecimalPrecision = Math.Clamp(req.NavDecimalPrecision, 2, 10);
+        e.UnitRoundingMode = req.UnitRoundingMode;
+        e.UnitDecimalPlaces = Math.Clamp(req.UnitDecimalPlaces, 2, 10);
+
+        e.MinInitialSubscription = req.MinInitialSubscription;
+        e.MinSubsequentSubscription = req.MinSubsequentSubscription;
+        e.MinRedemptionAmount = req.MinRedemptionAmount;
+        e.MinRemainingBalanceUnits = req.MinRemainingBalanceUnits;
+        e.MinRemainingBalanceAmount = req.MinRemainingBalanceAmount;
+        e.MaxRedemptionPerDayPct = req.MaxRedemptionPerDayPct;
+        e.MaxRedemptionPerDayAmount = req.MaxRedemptionPerDayAmount;
+        e.MaxSwitchingPerDayAmount = req.MaxSwitchingPerDayAmount;
+        e.MinSwitchOutAmount = req.MinSwitchOutAmount;
+        e.MinSwitchInAmount = req.MinSwitchInAmount;
         e.Description = req.Description?.Trim();
 
         await dbContext.SaveChangesAsync(ct);
@@ -485,7 +640,8 @@ public sealed class ProductMiFundAndKycService(
             .Select(x => new MiFundClientListItemDto(
                 x.Id, x.ClientCode, x.CifNumber, x.InvestorType, x.SalesChannel,
                 x.AgentId, x.Agent?.Name, x.DisplayName, x.SidNumber, x.IfuaNumber, x.IfuaStatus,
-                x.IsActive, x.IsSuspended, x.OnlineFlag, x.EffectiveRiskAppetiteCode,
+                x.IsActive, x.IsSuspended, x.CantSubscribe, x.CantRedeem, x.CantSwitch, x.IsAffiliated,
+                x.OnlineFlag, x.EffectiveRiskAppetiteCode, x.WeightedRiskScore,
                 x.IsWatchlistFlagged, x.WatchlistMatchSummary, x.LastAmendmentAt,
                 ProductMiReferenceService.MapMeta(x)))
             .ToList();
@@ -501,6 +657,12 @@ public sealed class ProductMiFundAndKycService(
             .Include(x => x.BankAccounts).ThenInclude(b => b.BankBranch)
             .Include(x => x.BankAccounts).ThenInclude(b => b.Currency)
             .Include(x => x.BeneficialOwners)
+            .Include(x => x.FamilyMembers)
+            .Include(x => x.Heirs)
+            .Include(x => x.Shareholders)
+            .Include(x => x.KeyPersons)
+            .Include(x => x.AgentAssignments).ThenInclude(a => a.Agent)
+            .Include(x => x.Documents)
             .Include(x => x.RiskAssessments).ThenInclude(r => r.ComputedRiskTier)
             .Include(x => x.AmendmentSnapshots)
             .FirstOrDefaultAsync(x => x.Id == id, ct)
@@ -509,9 +671,12 @@ public sealed class ProductMiFundAndKycService(
         return new MiFundClientDetailDto(
             c.Id, c.ClientCode, c.CifNumber, c.InvestorType, c.SalesChannel,
             c.AgentId, c.Agent?.Name, c.DisplayName, c.SidNumber, c.IfuaNumber, c.IfuaStatus,
-            c.IsActive, c.IsSuspended, c.SuspensionReason, c.OnlineFlag, c.AssetOwner,
+            c.IsActive, c.IsSuspended, c.SuspensionReason,
+            c.CantSubscribe, c.CantRedeem, c.CantSwitch, c.IsAffiliated,
+            c.OpeningDateSinvest, c.DeactivationDate, c.ActiveStatusMaster, c.ActiveStatusSubRek,
+            c.OnlineFlag, c.AssetOwner,
             c.IsSellingAgent, c.SellingAgentCode, c.KycStatementType, c.Description,
-            c.LastAmendmentAt, c.ActiveRiskAssessmentId, c.EffectiveRiskTierId, c.EffectiveRiskAppetiteCode,
+            c.LastAmendmentAt, c.ActiveRiskAssessmentId, c.EffectiveRiskTierId, c.EffectiveRiskAppetiteCode, c.WeightedRiskScore,
             c.IsWatchlistFlagged, c.WatchlistMatchSummary,
             c.IndividualProfile is null ? null : new MiClientIndividualProfileDto(
                 c.IndividualProfile.FullName, c.IndividualProfile.NikNumber, c.IndividualProfile.PassportNumber,
@@ -520,19 +685,71 @@ public sealed class ProductMiFundAndKycService(
                 c.IndividualProfile.IdentityAddress, c.IndividualProfile.CorrespondenceAddress,
                 c.IndividualProfile.Email, c.IndividualProfile.PhoneNumber, c.IndividualProfile.Occupation,
                 c.IndividualProfile.EmployerName, c.IndividualProfile.IncomeBracket, c.IndividualProfile.SourceOfFund,
-                c.IndividualProfile.IsPep, c.IndividualProfile.FamilyRelationshipSummary),
+                c.IndividualProfile.IsPep, c.IndividualProfile.FamilyRelationshipSummary,
+                c.IndividualProfile.FirstName, c.IndividualProfile.MiddleName, c.IndividualProfile.LastName,
+                c.IndividualProfile.IdentityType, c.IndividualProfile.IdentityRegDate, c.IndividualProfile.IdentityExpDate, c.IndividualProfile.IdentityLifetime,
+                c.IndividualProfile.NpwpRegDate, c.IndividualProfile.BirthCountry, c.IndividualProfile.Religion, c.IndividualProfile.MaritalStatus,
+                c.IndividualProfile.Education, c.IndividualProfile.MothersMaidenName, c.IndividualProfile.MobilePhone, c.IndividualProfile.FaxNumber,
+                c.IndividualProfile.IdentityCountry, c.IndividualProfile.IdentityProvince, c.IndividualProfile.IdentityDistrict, c.IndividualProfile.IdentitySubDistrict,
+                c.IndividualProfile.IdentityRt, c.IndividualProfile.IdentityRw, c.IndividualProfile.IdentityZipCode,
+                c.IndividualProfile.CorrespondenceSameAsIdentity, c.IndividualProfile.CorrespondenceCountry, c.IndividualProfile.CorrespondenceProvince,
+                c.IndividualProfile.CorrespondenceCity, c.IndividualProfile.CorrespondenceDistrict, c.IndividualProfile.CorrespondenceSubDistrict,
+                c.IndividualProfile.CorrespondenceRt, c.IndividualProfile.CorrespondenceRw, c.IndividualProfile.CorrespondenceZipCode,
+                c.IndividualProfile.DomicileSameAsIdentity, c.IndividualProfile.DomicileCountry, c.IndividualProfile.DomicileProvince,
+                c.IndividualProfile.DomicileCity, c.IndividualProfile.DomicileDistrict, c.IndividualProfile.DomicileSubDistrict,
+                c.IndividualProfile.DomicileRt, c.IndividualProfile.DomicileRw, c.IndividualProfile.DomicileZipCode, c.IndividualProfile.DomicileAddress,
+                c.IndividualProfile.JobPosition, c.IndividualProfile.LengthOfEmploymentMonths, c.IndividualProfile.AdditionalIncomeBracket,
+                c.IndividualProfile.SourceOfFundOther, c.IndividualProfile.InvestmentObjective, c.IndividualProfile.InvestmentObjectiveOther,
+                c.IndividualProfile.OfficeCountry, c.IndividualProfile.OfficeProvince, c.IndividualProfile.OfficeCity,
+                c.IndividualProfile.OfficeDistrict, c.IndividualProfile.OfficeSubDistrict, c.IndividualProfile.OfficeZipCode,
+                c.IndividualProfile.OfficeAddress, c.IndividualProfile.OfficePhone,
+                c.IndividualProfile.IsUsPerson, c.IndividualProfile.FatcaStatus, c.IndividualProfile.TinNumber, c.IndividualProfile.ForeignTinNumber, c.IndividualProfile.TinIssuanceCountry),
             c.InstitutionProfile is null ? null : new MiClientInstitutionProfileDto(
                 c.InstitutionProfile.CompanyName, c.InstitutionProfile.DeedNumber, c.InstitutionProfile.DeedDate,
                 c.InstitutionProfile.NpwpNumber, c.InstitutionProfile.NibNumber, c.InstitutionProfile.DomicileCountry,
                 c.InstitutionProfile.LegalForm, c.InstitutionProfile.IndustrySector, c.InstitutionProfile.AssetSizeBracket,
                 c.InstitutionProfile.IncomeBracket, c.InstitutionProfile.AnnualRevenue, c.InstitutionProfile.OfficeAddress,
                 c.InstitutionProfile.ContactPersonName, c.InstitutionProfile.ContactEmail, c.InstitutionProfile.ContactPhone,
-                c.InstitutionProfile.AuthorizedSignatoryName),
+                c.InstitutionProfile.AuthorizedSignatoryName,
+                c.InstitutionProfile.CompanyType, c.InstitutionProfile.Characteristic, c.InstitutionProfile.LineOfBusiness, c.InstitutionProfile.LineOfBusinessOther,
+                c.InstitutionProfile.EstablishmentPlace, c.InstitutionProfile.EstablishmentDate, c.InstitutionProfile.EstablishmentCountry,
+                c.InstitutionProfile.NpwpRegDate, c.InstitutionProfile.SiupNumber, c.InstitutionProfile.SiupExpDate, c.InstitutionProfile.SkdNumber, c.InstitutionProfile.SkdExpDate,
+                c.InstitutionProfile.AssetLast1Year, c.InstitutionProfile.AssetLast2Year, c.InstitutionProfile.AssetLast3Year,
+                c.InstitutionProfile.OperatingProfitLast1Year, c.InstitutionProfile.OperatingProfitLast2Year, c.InstitutionProfile.OperatingProfitLast3Year,
+                c.InstitutionProfile.SourceOfFund, c.InstitutionProfile.SourceOfFundOther, c.InstitutionProfile.InvestmentObjective, c.InstitutionProfile.InvestmentObjectiveOther,
+                c.InstitutionProfile.CompanyCountry, c.InstitutionProfile.CompanyProvince, c.InstitutionProfile.CompanyCity,
+                c.InstitutionProfile.CompanyDistrict, c.InstitutionProfile.CompanySubDistrict, c.InstitutionProfile.CompanyZipCode,
+                c.InstitutionProfile.DomicileSameAsCompany, c.InstitutionProfile.DomicileProvince, c.InstitutionProfile.DomicileCity,
+                c.InstitutionProfile.DomicileDistrict, c.InstitutionProfile.DomicileSubDistrict, c.InstitutionProfile.DomicileZipCode, c.InstitutionProfile.DomicileAddress,
+                c.InstitutionProfile.FaxNumber, c.InstitutionProfile.Website,
+                c.InstitutionProfile.FatcaStatus, c.InstitutionProfile.GiinNumber,
+                c.InstitutionProfile.SubstantialUsOwnerName, c.InstitutionProfile.SubstantialUsOwnerAddress, c.InstitutionProfile.SubstantialUsOwnerTin),
             c.BankAccounts.Select(b => new MiClientBankAccountDto(
                 b.Id, b.BankId, b.Bank.Name, b.BankBranchId, b.BankBranch?.Name, b.CurrencyId, b.Currency.Code,
-                b.AccountNumber, b.AccountHolderName, b.IsDefaultRedemption)).ToList(),
+                b.AccountNumber, b.AccountHolderName, b.BicCode, b.BiMemberCode, b.IsDefaultRedemption)).ToList(),
             c.BeneficialOwners.Select(bo => new MiClientBeneficialOwnerDto(
-                bo.Id, bo.FullName, bo.Relationship, bo.IdentityType, bo.IdentityNumber, bo.Nationality, bo.OwnershipPct, bo.IsPep)).ToList(),
+                bo.Id, bo.BoKind, bo.FullName, bo.Relationship, bo.IdentityType, bo.IdentityNumber, bo.IdentityExpDate,
+                bo.Nationality, bo.BirthPlace, bo.BirthDate, bo.Email, bo.PhoneNumber,
+                bo.Occupation, bo.IncomeBracket, bo.SourceOfFund, bo.Address,
+                bo.CompanyType, bo.Characteristic, bo.LineOfBusiness, bo.NibNumber, bo.NpwpNumber,
+                bo.OwnershipPct, bo.IsPep)).ToList(),
+            c.FamilyMembers.Select(f => new MiClientFamilyMemberDto(
+                f.Id, f.Relationship, f.FullName, f.MobilePhone, f.BirthPlace, f.BirthDate,
+                f.IdentityType, f.IdentityNumber, f.Occupation, f.IncomeBracket,
+                f.SourceOfFund, f.OfficeName, f.JobPosition, f.Address)).ToList(),
+            c.Heirs.Select(h => new MiClientHeirDto(
+                h.Id, h.FullName, h.Relationship, h.IdentityType, h.IdentityNumber, h.PhoneNumber, h.AllocationPct, h.Address)).ToList(),
+            c.Shareholders.Select(s => new MiClientShareholderDto(
+                s.Id, s.ShareholderType, s.FullName, s.Nationality, s.IdentityOrNibNumber,
+                s.RegistrationDate, s.OwnershipPct, s.IsPep, s.RegisteredAddress)).ToList(),
+            c.KeyPersons.Select(k => new MiClientKeyPersonDto(
+                k.Id, k.RoleType, k.FullName, k.PositionTitle, k.Email, k.PhoneNumber,
+                k.BirthPlace, k.BirthDate, k.Nationality, k.IdentityType, k.IdentityNumber,
+                k.IdentityExpDate, k.NpwpNumber, k.IsPep, k.Address)).ToList(),
+            c.AgentAssignments.OrderByDescending(a => a.EffectiveDate).Select(a => new MiClientAgentAssignmentDto(
+                a.Id, a.AgentId, a.Agent.AgentCode, a.Agent.Name, a.EffectiveDate, a.IsPrimary, a.Remarks)).ToList(),
+            c.Documents.Select(d => new MiClientDocumentDto(
+                d.Id, d.DocumentType, d.DocumentNumber, d.FileName, d.StoragePath, d.ExpiryDate, d.IsVerified)).ToList(),
             c.RiskAssessments.OrderByDescending(r => r.AssessmentDate).Select(r => new MiClientRiskAssessmentDto(
                 r.Id, r.AssessmentDate, r.TotalScore, r.ComputedRiskTierId, r.ComputedRiskTierCode, r.ComputedRiskTier.Name,
                 r.PortfolioOverrideTierCode, r.AnswersJson, r.IsActive, r.Notes)).ToList(),
@@ -543,12 +760,20 @@ public sealed class ProductMiFundAndKycService(
 
     public async Task<MiFundClientDetailDto> SaveClientAsync(Guid? id, SaveMiFundClientRequest req, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(req.ClientCode) || string.IsNullOrWhiteSpace(req.DisplayName))
-            throw new ValidationException("Client Code and Display Name are required.");
+        var validationErrors = ValidateClientRequest(req, isSubmitting: req.SubmitImmediately);
+        if (validationErrors.Count > 0)
+            throw new ValidationException(string.Join(" | ", validationErrors));
 
         var code = req.ClientCode.Trim().ToUpperInvariant();
         if (await dbContext.MiFundClients.AnyAsync(x => x.ClientCode == code && x.Id != id, ct))
             throw new ConflictException($"Client Code '{code}' already exists.");
+
+        if (!string.IsNullOrWhiteSpace(req.SidNumber))
+        {
+            var sid = req.SidNumber.Trim().ToUpperInvariant();
+            if (await dbContext.MiFundClients.AnyAsync(x => x.SidNumber == sid && x.Id != id, ct))
+                throw new ConflictException($"SID '{sid}' is already assigned to another client.");
+        }
 
         MiFundClient entity;
         bool isCreate = !id.HasValue;
@@ -560,6 +785,12 @@ public sealed class ProductMiFundAndKycService(
                 .Include(x => x.InstitutionProfile)
                 .Include(x => x.BankAccounts)
                 .Include(x => x.BeneficialOwners)
+                .Include(x => x.FamilyMembers)
+                .Include(x => x.Heirs)
+                .Include(x => x.Shareholders)
+                .Include(x => x.KeyPersons)
+                .Include(x => x.AgentAssignments)
+                .Include(x => x.Documents)
                 .FirstOrDefaultAsync(x => x.Id == id.Value, ct)
                 ?? throw new NotFoundException("Fund client not found.");
             if (!entity.IsEditable)
@@ -584,6 +815,14 @@ public sealed class ProductMiFundAndKycService(
         entity.SidNumber = req.SidNumber?.Trim().ToUpperInvariant();
         entity.IfuaNumber = req.IfuaNumber?.Trim().ToUpperInvariant();
         entity.IfuaStatus = !string.IsNullOrWhiteSpace(entity.IfuaNumber) ? MiIfuaStatus.Active : MiIfuaStatus.Pending;
+        entity.CantSubscribe = req.CantSubscribe;
+        entity.CantRedeem = req.CantRedeem;
+        entity.CantSwitch = req.CantSwitch;
+        entity.IsAffiliated = req.IsAffiliated;
+        entity.OpeningDateSinvest = req.OpeningDateSinvest;
+        entity.DeactivationDate = req.DeactivationDate;
+        entity.ActiveStatusMaster = string.IsNullOrWhiteSpace(req.ActiveStatusMaster) ? "Active" : req.ActiveStatusMaster.Trim();
+        entity.ActiveStatusSubRek = string.IsNullOrWhiteSpace(req.ActiveStatusSubRek) ? "Active" : req.ActiveStatusSubRek.Trim();
         entity.OnlineFlag = req.OnlineFlag;
         entity.AssetOwner = req.AssetOwner?.Trim();
         entity.IsSellingAgent = req.IsSellingAgent;
@@ -595,59 +834,188 @@ public sealed class ProductMiFundAndKycService(
         // 1-to-1 Investor Type Profile
         if (req.InvestorType == MiInvestorType.Individual && req.IndividualProfile is not null)
         {
+            var src = req.IndividualProfile;
             var p = entity.IndividualProfile ?? new MiFundClientIndividualProfile { Id = Guid.NewGuid(), FundClientId = entity.Id };
             if (entity.IndividualProfile is null) dbContext.MiFundClientIndividualProfiles.Add(p);
-            p.FullName = string.IsNullOrWhiteSpace(req.IndividualProfile.FullName) ? entity.DisplayName : req.IndividualProfile.FullName.Trim();
-            p.NikNumber = req.IndividualProfile.NikNumber?.Trim();
-            p.PassportNumber = req.IndividualProfile.PassportNumber?.Trim();
-            p.NpwpNumber = req.IndividualProfile.NpwpNumber?.Trim();
-            p.BirthPlace = req.IndividualProfile.BirthPlace?.Trim();
-            p.BirthDate = req.IndividualProfile.BirthDate;
-            p.Gender = req.IndividualProfile.Gender?.Trim();
-            p.Nationality = string.IsNullOrWhiteSpace(req.IndividualProfile.Nationality) ? "ID" : req.IndividualProfile.Nationality.Trim().ToUpperInvariant();
-            p.IdentityCity = req.IndividualProfile.IdentityCity?.Trim();
-            p.IdentityAddress = req.IndividualProfile.IdentityAddress?.Trim();
-            p.CorrespondenceAddress = req.IndividualProfile.CorrespondenceAddress?.Trim();
-            p.Email = req.IndividualProfile.Email?.Trim();
-            p.PhoneNumber = req.IndividualProfile.PhoneNumber?.Trim();
-            p.Occupation = req.IndividualProfile.Occupation?.Trim();
-            p.EmployerName = req.IndividualProfile.EmployerName?.Trim();
-            p.IncomeBracket = req.IndividualProfile.IncomeBracket?.Trim();
-            p.SourceOfFund = req.IndividualProfile.SourceOfFund?.Trim();
-            p.IsPep = req.IndividualProfile.IsPep;
-            p.FamilyRelationshipSummary = req.IndividualProfile.FamilyRelationshipSummary?.Trim();
+
+            p.FullName = string.IsNullOrWhiteSpace(src.FullName) ? entity.DisplayName : src.FullName.Trim();
+            p.FirstName = src.FirstName?.Trim();
+            p.MiddleName = src.MiddleName?.Trim();
+            p.LastName = src.LastName?.Trim();
+            p.IdentityType = string.IsNullOrWhiteSpace(src.IdentityType) ? "KTP" : src.IdentityType.Trim();
+            p.NikNumber = src.NikNumber?.Trim();
+            p.PassportNumber = src.PassportNumber?.Trim();
+            p.IdentityRegDate = src.IdentityRegDate;
+            p.IdentityExpDate = src.IdentityLifetime ? null : src.IdentityExpDate;
+            p.IdentityLifetime = src.IdentityLifetime;
+            p.NpwpNumber = src.NpwpNumber?.Trim();
+            p.NpwpRegDate = src.NpwpRegDate;
+            p.BirthPlace = src.BirthPlace?.Trim();
+            p.BirthDate = src.BirthDate;
+            p.BirthCountry = string.IsNullOrWhiteSpace(src.BirthCountry) ? "ID" : src.BirthCountry.Trim().ToUpperInvariant();
+            p.Gender = src.Gender?.Trim();
+            p.Religion = src.Religion?.Trim();
+            p.MaritalStatus = src.MaritalStatus?.Trim();
+            p.Education = src.Education?.Trim();
+            p.MothersMaidenName = src.MothersMaidenName?.Trim();
+            p.Nationality = string.IsNullOrWhiteSpace(src.Nationality) ? "ID" : src.Nationality.Trim().ToUpperInvariant();
+            p.Email = src.Email?.Trim();
+            p.PhoneNumber = src.PhoneNumber?.Trim();
+            p.MobilePhone = src.MobilePhone?.Trim();
+            p.FaxNumber = src.FaxNumber?.Trim();
+
+            // Address 1: Identity
+            p.IdentityCountry = string.IsNullOrWhiteSpace(src.IdentityCountry) ? "ID" : src.IdentityCountry.Trim().ToUpperInvariant();
+            p.IdentityProvince = src.IdentityProvince?.Trim();
+            p.IdentityCity = src.IdentityCity?.Trim();
+            p.IdentityDistrict = src.IdentityDistrict?.Trim();
+            p.IdentitySubDistrict = src.IdentitySubDistrict?.Trim();
+            p.IdentityRt = src.IdentityRt?.Trim();
+            p.IdentityRw = src.IdentityRw?.Trim();
+            p.IdentityZipCode = src.IdentityZipCode?.Trim();
+            p.IdentityAddress = src.IdentityAddress?.Trim();
+
+            // Address 2: Correspondence
+            p.CorrespondenceSameAsIdentity = src.CorrespondenceSameAsIdentity;
+            p.CorrespondenceCountry = src.CorrespondenceSameAsIdentity ? p.IdentityCountry : (src.CorrespondenceCountry?.Trim().ToUpperInvariant() ?? "ID");
+            p.CorrespondenceProvince = src.CorrespondenceSameAsIdentity ? p.IdentityProvince : src.CorrespondenceProvince?.Trim();
+            p.CorrespondenceCity = src.CorrespondenceSameAsIdentity ? p.IdentityCity : src.CorrespondenceCity?.Trim();
+            p.CorrespondenceDistrict = src.CorrespondenceSameAsIdentity ? p.IdentityDistrict : src.CorrespondenceDistrict?.Trim();
+            p.CorrespondenceSubDistrict = src.CorrespondenceSameAsIdentity ? p.IdentitySubDistrict : src.CorrespondenceSubDistrict?.Trim();
+            p.CorrespondenceRt = src.CorrespondenceSameAsIdentity ? p.IdentityRt : src.CorrespondenceRt?.Trim();
+            p.CorrespondenceRw = src.CorrespondenceSameAsIdentity ? p.IdentityRw : src.CorrespondenceRw?.Trim();
+            p.CorrespondenceZipCode = src.CorrespondenceSameAsIdentity ? p.IdentityZipCode : src.CorrespondenceZipCode?.Trim();
+            p.CorrespondenceAddress = src.CorrespondenceSameAsIdentity ? p.IdentityAddress : src.CorrespondenceAddress?.Trim();
+
+            // Address 3: Domicile
+            p.DomicileSameAsIdentity = src.DomicileSameAsIdentity;
+            p.DomicileCountry = src.DomicileSameAsIdentity ? p.IdentityCountry : (src.DomicileCountry?.Trim().ToUpperInvariant() ?? "ID");
+            p.DomicileProvince = src.DomicileSameAsIdentity ? p.IdentityProvince : src.DomicileProvince?.Trim();
+            p.DomicileCity = src.DomicileSameAsIdentity ? p.IdentityCity : src.DomicileCity?.Trim();
+            p.DomicileDistrict = src.DomicileSameAsIdentity ? p.IdentityDistrict : src.DomicileDistrict?.Trim();
+            p.DomicileSubDistrict = src.DomicileSameAsIdentity ? p.IdentitySubDistrict : src.DomicileSubDistrict?.Trim();
+            p.DomicileRt = src.DomicileSameAsIdentity ? p.IdentityRt : src.DomicileRt?.Trim();
+            p.DomicileRw = src.DomicileSameAsIdentity ? p.IdentityRw : src.DomicileRw?.Trim();
+            p.DomicileZipCode = src.DomicileSameAsIdentity ? p.IdentityZipCode : src.DomicileZipCode?.Trim();
+            p.DomicileAddress = src.DomicileSameAsIdentity ? p.IdentityAddress : src.DomicileAddress?.Trim();
+
+            // Employment & Financial
+            p.Occupation = src.Occupation?.Trim();
+            p.EmployerName = src.EmployerName?.Trim();
+            p.JobPosition = src.JobPosition?.Trim();
+            p.LengthOfEmploymentMonths = src.LengthOfEmploymentMonths;
+            p.IncomeBracket = src.IncomeBracket?.Trim();
+            p.AdditionalIncomeBracket = src.AdditionalIncomeBracket?.Trim();
+            p.SourceOfFund = src.SourceOfFund?.Trim();
+            p.SourceOfFundOther = src.SourceOfFundOther?.Trim();
+            p.InvestmentObjective = src.InvestmentObjective?.Trim();
+            p.InvestmentObjectiveOther = src.InvestmentObjectiveOther?.Trim();
+            p.OfficeCountry = string.IsNullOrWhiteSpace(src.OfficeCountry) ? "ID" : src.OfficeCountry.Trim().ToUpperInvariant();
+            p.OfficeProvince = src.OfficeProvince?.Trim();
+            p.OfficeCity = src.OfficeCity?.Trim();
+            p.OfficeDistrict = src.OfficeDistrict?.Trim();
+            p.OfficeSubDistrict = src.OfficeSubDistrict?.Trim();
+            p.OfficeZipCode = src.OfficeZipCode?.Trim();
+            p.OfficeAddress = src.OfficeAddress?.Trim();
+            p.OfficePhone = src.OfficePhone?.Trim();
+
+            // FATCA/CRS & Compliance
+            p.IsPep = src.IsPep;
+            p.IsUsPerson = src.IsUsPerson;
+            p.FatcaStatus = src.FatcaStatus?.Trim();
+            p.TinNumber = src.TinNumber?.Trim();
+            p.ForeignTinNumber = src.ForeignTinNumber?.Trim();
+            p.TinIssuanceCountry = src.TinIssuanceCountry?.Trim().ToUpperInvariant();
+            p.FamilyRelationshipSummary = src.FamilyRelationshipSummary?.Trim();
         }
         else if (req.InvestorType == MiInvestorType.Institution && req.InstitutionProfile is not null)
         {
+            var src = req.InstitutionProfile;
             var p = entity.InstitutionProfile ?? new MiFundClientInstitutionProfile { Id = Guid.NewGuid(), FundClientId = entity.Id };
             if (entity.InstitutionProfile is null) dbContext.MiFundClientInstitutionProfiles.Add(p);
-            p.CompanyName = string.IsNullOrWhiteSpace(req.InstitutionProfile.CompanyName) ? entity.DisplayName : req.InstitutionProfile.CompanyName.Trim();
-            p.DeedNumber = req.InstitutionProfile.DeedNumber?.Trim();
-            p.DeedDate = req.InstitutionProfile.DeedDate;
-            p.NpwpNumber = req.InstitutionProfile.NpwpNumber?.Trim();
-            p.NibNumber = req.InstitutionProfile.NibNumber?.Trim();
-            p.DomicileCountry = string.IsNullOrWhiteSpace(req.InstitutionProfile.DomicileCountry) ? "ID" : req.InstitutionProfile.DomicileCountry.Trim().ToUpperInvariant();
-            p.LegalForm = req.InstitutionProfile.LegalForm?.Trim();
-            p.IndustrySector = req.InstitutionProfile.IndustrySector?.Trim();
-            p.AssetSizeBracket = req.InstitutionProfile.AssetSizeBracket?.Trim();
-            p.IncomeBracket = req.InstitutionProfile.IncomeBracket?.Trim();
-            p.AnnualRevenue = req.InstitutionProfile.AnnualRevenue;
-            p.OfficeAddress = req.InstitutionProfile.OfficeAddress?.Trim();
-            p.ContactPersonName = req.InstitutionProfile.ContactPersonName?.Trim();
-            p.ContactEmail = req.InstitutionProfile.ContactEmail?.Trim();
-            p.ContactPhone = req.InstitutionProfile.ContactPhone?.Trim();
-            p.AuthorizedSignatoryName = req.InstitutionProfile.AuthorizedSignatoryName?.Trim();
+
+            p.CompanyName = string.IsNullOrWhiteSpace(src.CompanyName) ? entity.DisplayName : src.CompanyName.Trim();
+            p.CompanyType = src.CompanyType?.Trim();
+            p.Characteristic = src.Characteristic?.Trim();
+            p.LineOfBusiness = src.LineOfBusiness?.Trim();
+            p.LineOfBusinessOther = src.LineOfBusinessOther?.Trim();
+            p.DeedNumber = src.DeedNumber?.Trim();
+            p.DeedDate = src.DeedDate;
+            p.EstablishmentPlace = src.EstablishmentPlace?.Trim();
+            p.EstablishmentDate = src.EstablishmentDate;
+            p.EstablishmentCountry = string.IsNullOrWhiteSpace(src.EstablishmentCountry) ? "ID" : src.EstablishmentCountry.Trim().ToUpperInvariant();
+            p.NpwpNumber = src.NpwpNumber?.Trim();
+            p.NpwpRegDate = src.NpwpRegDate;
+            p.NibNumber = src.NibNumber?.Trim();
+            p.SiupNumber = src.SiupNumber?.Trim();
+            p.SiupExpDate = src.SiupExpDate;
+            p.SkdNumber = src.SkdNumber?.Trim();
+            p.SkdExpDate = src.SkdExpDate;
+            p.DomicileCountry = string.IsNullOrWhiteSpace(src.DomicileCountry) ? "ID" : src.DomicileCountry.Trim().ToUpperInvariant();
+            p.LegalForm = src.LegalForm?.Trim();
+            p.IndustrySector = src.IndustrySector?.Trim();
+
+            p.AssetSizeBracket = src.AssetSizeBracket?.Trim();
+            p.IncomeBracket = src.IncomeBracket?.Trim();
+            p.AnnualRevenue = src.AnnualRevenue;
+            p.AssetLast1Year = src.AssetLast1Year;
+            p.AssetLast2Year = src.AssetLast2Year;
+            p.AssetLast3Year = src.AssetLast3Year;
+            p.OperatingProfitLast1Year = src.OperatingProfitLast1Year;
+            p.OperatingProfitLast2Year = src.OperatingProfitLast2Year;
+            p.OperatingProfitLast3Year = src.OperatingProfitLast3Year;
+            p.SourceOfFund = src.SourceOfFund?.Trim();
+            p.SourceOfFundOther = src.SourceOfFundOther?.Trim();
+            p.InvestmentObjective = src.InvestmentObjective?.Trim();
+            p.InvestmentObjectiveOther = src.InvestmentObjectiveOther?.Trim();
+
+            p.CompanyCountry = string.IsNullOrWhiteSpace(src.CompanyCountry) ? "ID" : src.CompanyCountry.Trim().ToUpperInvariant();
+            p.CompanyProvince = src.CompanyProvince?.Trim();
+            p.CompanyCity = src.CompanyCity?.Trim();
+            p.CompanyDistrict = src.CompanyDistrict?.Trim();
+            p.CompanySubDistrict = src.CompanySubDistrict?.Trim();
+            p.CompanyZipCode = src.CompanyZipCode?.Trim();
+            p.OfficeAddress = src.OfficeAddress?.Trim();
+
+            p.DomicileSameAsCompany = src.DomicileSameAsCompany;
+            p.DomicileProvince = src.DomicileSameAsCompany ? p.CompanyProvince : src.DomicileProvince?.Trim();
+            p.DomicileCity = src.DomicileSameAsCompany ? p.CompanyCity : src.DomicileCity?.Trim();
+            p.DomicileDistrict = src.DomicileSameAsCompany ? p.CompanyDistrict : src.DomicileDistrict?.Trim();
+            p.DomicileSubDistrict = src.DomicileSameAsCompany ? p.CompanySubDistrict : src.DomicileSubDistrict?.Trim();
+            p.DomicileZipCode = src.DomicileSameAsCompany ? p.CompanyZipCode : src.DomicileZipCode?.Trim();
+            p.DomicileAddress = src.DomicileSameAsCompany ? p.OfficeAddress : src.DomicileAddress?.Trim();
+
+            p.ContactPersonName = src.ContactPersonName?.Trim();
+            p.ContactEmail = src.ContactEmail?.Trim();
+            p.ContactPhone = src.ContactPhone?.Trim();
+            p.FaxNumber = src.FaxNumber?.Trim();
+            p.Website = src.Website?.Trim();
+            p.AuthorizedSignatoryName = src.AuthorizedSignatoryName?.Trim();
+
+            p.FatcaStatus = src.FatcaStatus?.Trim();
+            p.GiinNumber = src.GiinNumber?.Trim();
+            p.SubstantialUsOwnerName = src.SubstantialUsOwnerName?.Trim();
+            p.SubstantialUsOwnerAddress = src.SubstantialUsOwnerAddress?.Trim();
+            p.SubstantialUsOwnerTin = src.SubstantialUsOwnerTin?.Trim();
         }
 
-        // Replace Bank Accounts & Beneficial Owners atomically inside the same unit of work
+        // Replace child collections atomically inside the same unit of work
         if (!isCreate)
         {
-            foreach (var oldBank in entity.BankAccounts.ToList()) dbContext.MiFundClientBankAccounts.Remove(oldBank);
-            foreach (var oldBo in entity.BeneficialOwners.ToList()) dbContext.MiFundClientBeneficialOwners.Remove(oldBo);
+            foreach (var x in entity.BankAccounts.ToList()) dbContext.MiFundClientBankAccounts.Remove(x);
+            foreach (var x in entity.BeneficialOwners.ToList()) dbContext.MiFundClientBeneficialOwners.Remove(x);
+            foreach (var x in entity.FamilyMembers.ToList()) dbContext.MiFundClientFamilyMembers.Remove(x);
+            foreach (var x in entity.Heirs.ToList()) dbContext.MiFundClientHeirs.Remove(x);
+            foreach (var x in entity.Shareholders.ToList()) dbContext.MiFundClientShareholders.Remove(x);
+            foreach (var x in entity.KeyPersons.ToList()) dbContext.MiFundClientKeyPersons.Remove(x);
+            foreach (var x in entity.AgentAssignments.ToList()) dbContext.MiFundClientAgentAssignments.Remove(x);
+            foreach (var x in entity.Documents.ToList()) dbContext.MiFundClientDocuments.Remove(x);
         }
 
-        foreach (var b in req.BankAccounts)
+        bool hasDefaultBank = req.BankAccounts.Any(b => b.IsDefaultRedemption);
+        for (int i = 0; i < req.BankAccounts.Count; i++)
         {
+            var b = req.BankAccounts[i];
             dbContext.MiFundClientBankAccounts.Add(new MiFundClientBankAccount
             {
                 Id = Guid.NewGuid(),
@@ -657,7 +1025,9 @@ public sealed class ProductMiFundAndKycService(
                 CurrencyId = b.CurrencyId,
                 AccountNumber = b.AccountNumber.Trim(),
                 AccountHolderName = b.AccountHolderName.Trim(),
-                IsDefaultRedemption = b.IsDefaultRedemption
+                BicCode = b.BicCode?.Trim().ToUpperInvariant(),
+                BiMemberCode = b.BiMemberCode?.Trim().ToUpperInvariant(),
+                IsDefaultRedemption = hasDefaultBank ? b.IsDefaultRedemption : i == 0
             });
         }
 
@@ -667,26 +1037,159 @@ public sealed class ProductMiFundAndKycService(
             {
                 Id = Guid.NewGuid(),
                 FundClientId = entity.Id,
+                BoKind = string.IsNullOrWhiteSpace(bo.BoKind) ? "Individual" : bo.BoKind.Trim(),
                 FullName = bo.FullName.Trim(),
                 Relationship = bo.Relationship?.Trim(),
                 IdentityType = bo.IdentityType?.Trim(),
                 IdentityNumber = bo.IdentityNumber?.Trim(),
+                IdentityExpDate = bo.IdentityExpDate,
                 Nationality = bo.Nationality?.Trim(),
+                BirthPlace = bo.BirthPlace?.Trim(),
+                BirthDate = bo.BirthDate,
+                Email = bo.Email?.Trim(),
+                PhoneNumber = bo.PhoneNumber?.Trim(),
+                Occupation = bo.Occupation?.Trim(),
+                IncomeBracket = bo.IncomeBracket?.Trim(),
+                SourceOfFund = bo.SourceOfFund?.Trim(),
+                Address = bo.Address?.Trim(),
+                CompanyType = bo.CompanyType?.Trim(),
+                Characteristic = bo.Characteristic?.Trim(),
+                LineOfBusiness = bo.LineOfBusiness?.Trim(),
+                NibNumber = bo.NibNumber?.Trim(),
+                NpwpNumber = bo.NpwpNumber?.Trim(),
                 OwnershipPct = bo.OwnershipPct,
                 IsPep = bo.IsPep
             });
         }
 
-        // Automatic Watchlist Screening (Name + NIK/Passport + First Bank Account)
-        var screenRes = await ScreenWatchlistAsync(new MiWatchlistScreenRequest(
-            entity.DisplayName,
-            req.IndividualProfile?.NikNumber ?? req.IndividualProfile?.PassportNumber,
-            req.BankAccounts.FirstOrDefault()?.AccountNumber), ct);
+        foreach (var f in req.FamilyMembers ?? [])
+        {
+            dbContext.MiFundClientFamilyMembers.Add(new MiFundClientFamilyMember
+            {
+                Id = Guid.NewGuid(),
+                FundClientId = entity.Id,
+                Relationship = f.Relationship.Trim(),
+                FullName = f.FullName.Trim(),
+                MobilePhone = f.MobilePhone?.Trim(),
+                BirthPlace = f.BirthPlace?.Trim(),
+                BirthDate = f.BirthDate,
+                IdentityType = f.IdentityType?.Trim(),
+                IdentityNumber = f.IdentityNumber?.Trim(),
+                Occupation = f.Occupation?.Trim(),
+                IncomeBracket = f.IncomeBracket?.Trim(),
+                SourceOfFund = f.SourceOfFund?.Trim(),
+                OfficeName = f.OfficeName?.Trim(),
+                JobPosition = f.JobPosition?.Trim(),
+                Address = f.Address?.Trim()
+            });
+        }
 
-        entity.IsWatchlistFlagged = screenRes.IsHit;
-        entity.WatchlistMatchSummary = screenRes.IsHit
-            ? string.Join("; ", screenRes.Matches.Select(m => $"[{m.WatchlistSource}:{m.ExternalCode}] {m.FullName} ({m.MatchedField})"))
-            : null;
+        foreach (var h in req.Heirs ?? [])
+        {
+            dbContext.MiFundClientHeirs.Add(new MiFundClientHeir
+            {
+                Id = Guid.NewGuid(),
+                FundClientId = entity.Id,
+                FullName = h.FullName.Trim(),
+                Relationship = h.Relationship.Trim(),
+                IdentityType = h.IdentityType?.Trim(),
+                IdentityNumber = h.IdentityNumber?.Trim(),
+                PhoneNumber = h.PhoneNumber?.Trim(),
+                AllocationPct = h.AllocationPct,
+                Address = h.Address?.Trim()
+            });
+        }
+
+        foreach (var s in req.Shareholders ?? [])
+        {
+            dbContext.MiFundClientShareholders.Add(new MiFundClientShareholder
+            {
+                Id = Guid.NewGuid(),
+                FundClientId = entity.Id,
+                ShareholderType = string.IsNullOrWhiteSpace(s.ShareholderType) ? "Individual" : s.ShareholderType.Trim(),
+                FullName = s.FullName.Trim(),
+                Nationality = s.Nationality?.Trim().ToUpperInvariant(),
+                IdentityOrNibNumber = s.IdentityOrNibNumber?.Trim(),
+                RegistrationDate = s.RegistrationDate,
+                OwnershipPct = s.OwnershipPct,
+                IsPep = s.IsPep,
+                RegisteredAddress = s.RegisteredAddress?.Trim()
+            });
+        }
+
+        foreach (var k in req.KeyPersons ?? [])
+        {
+            dbContext.MiFundClientKeyPersons.Add(new MiFundClientKeyPerson
+            {
+                Id = Guid.NewGuid(),
+                FundClientId = entity.Id,
+                RoleType = string.IsNullOrWhiteSpace(k.RoleType) ? "BoD" : k.RoleType.Trim(),
+                FullName = k.FullName.Trim(),
+                PositionTitle = k.PositionTitle?.Trim(),
+                Email = k.Email?.Trim(),
+                PhoneNumber = k.PhoneNumber?.Trim(),
+                BirthPlace = k.BirthPlace?.Trim(),
+                BirthDate = k.BirthDate,
+                Nationality = k.Nationality?.Trim().ToUpperInvariant(),
+                IdentityType = k.IdentityType?.Trim(),
+                IdentityNumber = k.IdentityNumber?.Trim(),
+                IdentityExpDate = k.IdentityExpDate,
+                NpwpNumber = k.NpwpNumber?.Trim(),
+                IsPep = k.IsPep,
+                Address = k.Address?.Trim()
+            });
+        }
+
+        foreach (var ag in req.AgentAssignments ?? [])
+        {
+            dbContext.MiFundClientAgentAssignments.Add(new MiFundClientAgentAssignment
+            {
+                Id = Guid.NewGuid(),
+                FundClientId = entity.Id,
+                AgentId = ag.AgentId,
+                EffectiveDate = ag.EffectiveDate,
+                IsPrimary = ag.IsPrimary,
+                Remarks = ag.Remarks?.Trim()
+            });
+        }
+
+        foreach (var doc in req.Documents ?? [])
+        {
+            dbContext.MiFundClientDocuments.Add(new MiFundClientDocument
+            {
+                Id = Guid.NewGuid(),
+                FundClientId = entity.Id,
+                DocumentType = doc.DocumentType.Trim().ToUpperInvariant(),
+                DocumentNumber = doc.DocumentNumber.Trim(),
+                FileName = doc.FileName?.Trim(),
+                StoragePath = doc.StoragePath?.Trim(),
+                ExpiryDate = doc.ExpiryDate,
+                IsVerified = doc.IsVerified
+            });
+        }
+
+        // Automatic Watchlist Screening across Client, Bank Account, Beneficial Owners & Key Persons
+        var allMatches = new List<string>();
+        var mainScreen = await ScreenWatchlistAsync(new MiWatchlistScreenRequest(
+            entity.DisplayName,
+            req.IndividualProfile?.NikNumber ?? req.IndividualProfile?.PassportNumber ?? req.InstitutionProfile?.NpwpNumber,
+            req.BankAccounts.FirstOrDefault()?.AccountNumber), ct);
+        allMatches.AddRange(mainScreen.Matches.Select(m => $"[{m.WatchlistSource}:{m.ExternalCode}] {m.FullName} ({m.MatchedField})"));
+
+        foreach (var bo in req.BeneficialOwners)
+        {
+            var boScreen = await ScreenWatchlistAsync(new MiWatchlistScreenRequest(bo.FullName, bo.IdentityNumber, null), ct);
+            allMatches.AddRange(boScreen.Matches.Select(m => $"[BO:{m.WatchlistSource}:{m.ExternalCode}] {m.FullName} ({m.MatchedField})"));
+        }
+        foreach (var kp in req.KeyPersons ?? [])
+        {
+            var kpScreen = await ScreenWatchlistAsync(new MiWatchlistScreenRequest(kp.FullName, kp.IdentityNumber, null), ct);
+            allMatches.AddRange(kpScreen.Matches.Select(m => $"[{kp.RoleType}:{m.WatchlistSource}:{m.ExternalCode}] {m.FullName} ({m.MatchedField})"));
+        }
+
+        var distinctMatches = allMatches.Distinct().ToList();
+        entity.IsWatchlistFlagged = distinctMatches.Count > 0;
+        entity.WatchlistMatchSummary = distinctMatches.Count > 0 ? string.Join("; ", distinctMatches) : null;
 
         await dbContext.SaveChangesAsync(ct);
 
@@ -698,9 +1201,17 @@ public sealed class ProductMiFundAndKycService(
             entity.SalesChannel,
             entity.SidNumber,
             entity.IfuaNumber,
+            entity.CantSubscribe,
+            entity.CantRedeem,
+            entity.CantSwitch,
             entity.IsWatchlistFlagged,
             BankCount = req.BankAccounts.Count,
-            BoCount = req.BeneficialOwners.Count
+            BoCount = req.BeneficialOwners.Count,
+            FamilyCount = req.FamilyMembers?.Count ?? 0,
+            HeirCount = req.Heirs?.Count ?? 0,
+            ShareholderCount = req.Shareholders?.Count ?? 0,
+            KeyPersonCount = req.KeyPersons?.Count ?? 0,
+            DocumentCount = req.Documents?.Count ?? 0
         }, isCreate ? "Initial investor KYC registration" : "Updated draft KYC profile", ct);
 
         if (req.SubmitImmediately && entity.ApprovalStatus == ApprovalStatus.Draft)
@@ -712,9 +1223,333 @@ public sealed class ProductMiFundAndKycService(
 
     public async Task<MiFundClientDetailDto> WorkflowClientAsync(Guid id, string action, string? remarks, CancellationToken ct)
     {
-        var e = await dbContext.MiFundClients.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException("Fund client not found.");
+        var e = await dbContext.MiFundClients
+            .Include(x => x.IndividualProfile)
+            .Include(x => x.InstitutionProfile)
+            .Include(x => x.BankAccounts)
+            .Include(x => x.BeneficialOwners)
+            .Include(x => x.Shareholders)
+            .Include(x => x.KeyPersons)
+            .FirstOrDefaultAsync(x => x.Id == id, ct)
+            ?? throw new NotFoundException("Fund client not found.");
+
+        if (string.Equals(action, "SUBMIT", StringComparison.OrdinalIgnoreCase))
+        {
+            var submitErrors = ValidateClientBeforeSubmit(e);
+            if (submitErrors.Count > 0)
+                throw new ValidationException("Cannot submit KYC before completing mandatory data: " + string.Join(" | ", submitErrors));
+        }
+
         await refService.ApplyWorkflowActionAsync(e, action, MenuClients, $"Client KYC {e.ClientCode} - {e.DisplayName}", $"{e.InvestorType} | {e.SalesChannel}", remarks, ct);
         return await GetClientDetailAsync(id, ct);
+    }
+
+    /// <summary>
+    /// Implements Freedcamp Weighted Risk Profile Generator (#66053137 Individual 25% x 4 factors, #66056220 Institution 20% x 5 factors).
+    /// </summary>
+    public async Task<MiFundClientDetailDto> GenerateWeightedRiskProfileAsync(Guid id, GenerateWeightedRiskProfileRequest req, CancellationToken ct)
+    {
+        var client = await dbContext.MiFundClients.Include(c => c.RiskAssessments).FirstOrDefaultAsync(x => x.Id == id, ct)
+            ?? throw new NotFoundException("Fund client not found.");
+
+        void ValidateFactor(decimal score, string label)
+        {
+            if (score < 1m || score > 5m)
+                throw new ValidationException($"{label} score must be between 1 and 5.");
+        }
+
+        ValidateFactor(req.Factor1Score, "Factor 1");
+        ValidateFactor(req.Factor2Score, "Factor 2");
+        ValidateFactor(req.Factor3Score, "Factor 3");
+        ValidateFactor(req.Factor4Score, "Factor 4");
+
+        decimal weightedScore;
+        object formulaBreakdown;
+        if (client.InvestorType == MiInvestorType.Individual)
+        {
+            weightedScore = Math.Round(0.25m * (req.Factor1Score + req.Factor2Score + req.Factor3Score + req.Factor4Score), 4);
+            formulaBreakdown = new
+            {
+                formula = "25% * (Occupation + FundType + Domicile + Channel)",
+                occupation = req.Factor1Score,
+                fundType = req.Factor2Score,
+                domicile = req.Factor3Score,
+                channel = req.Factor4Score,
+                weightedScore
+            };
+        }
+        else
+        {
+            if (!req.Factor5Score.HasValue)
+                throw new ValidationException("Institution Weighted Risk Profile requires Factor 5 (Channel Score, 1-5).");
+            ValidateFactor(req.Factor5Score.Value, "Factor 5 (Channel)");
+            weightedScore = Math.Round(0.20m * (req.Factor1Score + req.Factor2Score + req.Factor3Score + req.Factor4Score + req.Factor5Score.Value), 4);
+            formulaBreakdown = new
+            {
+                formula = "20% * (Characteristic + LineOfBusiness + FundType + Domicile + Channel)",
+                characteristic = req.Factor1Score,
+                lineOfBusiness = req.Factor2Score,
+                fundType = req.Factor3Score,
+                domicile = req.Factor4Score,
+                channel = req.Factor5Score.Value,
+                weightedScore
+            };
+        }
+
+        // Convert 1..5 weighted score to equivalent 4..20 scale (x4) to align cleanly with configured MiRiskAppetiteTier ranges
+        var normalizedIntScore = (int)Math.Round(weightedScore * 4m, MidpointRounding.AwayFromZero);
+        var tiers = await dbContext.MiRiskAppetiteTiers.AsNoTracking()
+            .Where(t => t.ApprovalStatus == ApprovalStatus.Approved)
+            .OrderBy(t => t.MinScore)
+            .ToListAsync(ct);
+
+        if (tiers.Count == 0)
+            throw new ConflictException("No approved Risk Appetite Tiers configured.");
+
+        var matchedTier = tiers.FirstOrDefault(t => normalizedIntScore >= t.MinScore && normalizedIntScore <= t.MaxScore)
+            ?? (normalizedIntScore < tiers.First().MinScore ? tiers.First() : tiers.Last());
+
+        foreach (var prev in client.RiskAssessments.Where(r => r.IsActive))
+            prev.IsActive = false;
+
+        var assessment = new MiClientRiskAssessment
+        {
+            Id = Guid.NewGuid(),
+            FundClientId = client.Id,
+            AssessmentDate = DateTime.UtcNow,
+            TotalScore = normalizedIntScore,
+            ComputedRiskTierId = matchedTier.Id,
+            ComputedRiskTierCode = matchedTier.Code,
+            AnswersJson = JsonSerializer.Serialize(formulaBreakdown),
+            IsActive = true,
+            Notes = req.Notes?.Trim() ?? $"Weighted KYC Risk Profile ({weightedScore:N2}/5.00)"
+        };
+
+        dbContext.MiClientRiskAssessments.Add(assessment);
+        client.ActiveRiskAssessmentId = assessment.Id;
+        client.EffectiveRiskTierId = matchedTier.Id;
+        client.EffectiveRiskAppetiteCode = matchedTier.Code;
+        client.WeightedRiskScore = weightedScore;
+        client.LastAmendmentAt = DateTime.UtcNow;
+
+        await dbContext.SaveChangesAsync(ct);
+
+        await AppendAmendmentSnapshotAsync(client.Id, "WEIGHTED_RISK_PROFILE", new
+        {
+            weightedScore,
+            normalizedIntScore,
+            riskAppetiteCode = matchedTier.Code,
+            formulaBreakdown
+        }, req.Notes ?? $"Weighted Risk Score {weightedScore:N2} -> {matchedTier.Code}", ct);
+
+        return await GetClientDetailAsync(id, ct);
+    }
+
+    private static List<string> ValidateClientRequest(SaveMiFundClientRequest req, bool isSubmitting)
+    {
+        var errors = new List<string>();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        if (string.IsNullOrWhiteSpace(req.ClientCode)) errors.Add("Client Code is required.");
+        if (string.IsNullOrWhiteSpace(req.DisplayName)) errors.Add("Display / Full Legal Name is required.");
+        if (req.IsSellingAgent && string.IsNullOrWhiteSpace(req.SellingAgentCode))
+            errors.Add("Selling Agent Code is required when 'Is Selling Agent' is enabled.");
+
+        if (req.InvestorType == MiInvestorType.Individual && req.IndividualProfile is not null)
+        {
+            var p = req.IndividualProfile;
+            if (!string.IsNullOrWhiteSpace(p.NikNumber))
+            {
+                var nik = DigitsOnly(p.NikNumber);
+                if (nik.Length != 16) errors.Add("Individual NIK / KTP must be exactly 16 digits.");
+            }
+            if (!string.IsNullOrWhiteSpace(p.NpwpNumber))
+            {
+                var npwp = DigitsOnly(p.NpwpNumber);
+                if (npwp.Length is not (15 or 16)) errors.Add("Individual NPWP must be 15 or 16 digits.");
+            }
+            if (!string.IsNullOrWhiteSpace(p.Email) && !EmailRegex().IsMatch(p.Email.Trim()))
+                errors.Add("Individual Email format is invalid.");
+            if (p.BirthDate.HasValue)
+            {
+                if (p.BirthDate.Value > today) errors.Add("Birth Date cannot be in the future.");
+                else if (p.BirthDate.Value > today.AddYears(-17)) errors.Add("Individual investor must be at least 17 years old.");
+            }
+            if (!p.IdentityLifetime && p.IdentityExpDate.HasValue && p.IdentityExpDate.Value < today)
+                errors.Add("Identity Expiration Date is already expired.");
+            if (string.Equals(p.SourceOfFund, "OTHERS", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(p.SourceOfFundOther))
+                errors.Add("Please specify 'Other Source of Fund' when Source of Fund is OTHERS.");
+            if (string.Equals(p.InvestmentObjective, "OTHERS", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(p.InvestmentObjectiveOther))
+                errors.Add("Please specify 'Other Investment Objective' when Investment Objective is OTHERS.");
+            if (p.LengthOfEmploymentMonths.HasValue && p.LengthOfEmploymentMonths.Value < 0)
+                errors.Add("Length of employment cannot be negative.");
+            if (p.IsUsPerson && string.IsNullOrWhiteSpace(p.TinNumber) && string.IsNullOrWhiteSpace(p.ForeignTinNumber))
+                errors.Add("US Person (FATCA) requires a TIN / Foreign TIN number.");
+
+            if (isSubmitting)
+            {
+                if (string.IsNullOrWhiteSpace(p.NikNumber) && string.IsNullOrWhiteSpace(p.PassportNumber))
+                    errors.Add("NIK/KTP or Passport Number is mandatory before KYC submission.");
+                if (!p.BirthDate.HasValue) errors.Add("Birth Date is mandatory before KYC submission.");
+                if (string.IsNullOrWhiteSpace(p.IdentityAddress)) errors.Add("Identity Street Address is mandatory before KYC submission.");
+                if (string.IsNullOrWhiteSpace(p.Email) && string.IsNullOrWhiteSpace(p.MobilePhone) && string.IsNullOrWhiteSpace(p.PhoneNumber))
+                    errors.Add("At least one contact channel (Email or Mobile/Phone) is mandatory.");
+                if (string.IsNullOrWhiteSpace(p.Occupation)) errors.Add("Occupation is mandatory before KYC submission.");
+                if (string.IsNullOrWhiteSpace(p.SourceOfFund)) errors.Add("Source of Fund is mandatory before KYC submission.");
+            }
+        }
+        else if (req.InvestorType == MiInvestorType.Institution && req.InstitutionProfile is not null)
+        {
+            var p = req.InstitutionProfile;
+            if (!string.IsNullOrWhiteSpace(p.NpwpNumber))
+            {
+                var npwp = DigitsOnly(p.NpwpNumber);
+                if (npwp.Length is not (15 or 16)) errors.Add("Company NPWP must be 15 or 16 digits.");
+            }
+            if (!string.IsNullOrWhiteSpace(p.NibNumber))
+            {
+                var nib = DigitsOnly(p.NibNumber);
+                if (nib.Length != 13) errors.Add("Company NIB must be exactly 13 digits.");
+            }
+            if (!string.IsNullOrWhiteSpace(p.ContactEmail) && !EmailRegex().IsMatch(p.ContactEmail.Trim()))
+                errors.Add("Institution Contact Email format is invalid.");
+            if (p.DeedDate.HasValue && p.DeedDate.Value > today)
+                errors.Add("Deed Date cannot be in the future.");
+            if (p.EstablishmentDate.HasValue && p.EstablishmentDate.Value > today)
+                errors.Add("Establishment Date cannot be in the future.");
+            if (p.AnnualRevenue < 0 || p.AssetLast1Year < 0 || p.AssetLast2Year < 0 || p.AssetLast3Year < 0)
+                errors.Add("Annual Revenue and 3-Year Asset figures cannot be negative.");
+            if (string.Equals(p.LineOfBusiness, "OTHERS", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(p.LineOfBusinessOther))
+                errors.Add("Please specify 'Other Line of Business' when OTHERS is selected.");
+            if (string.Equals(p.SourceOfFund, "OTHERS", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(p.SourceOfFundOther))
+                errors.Add("Please specify 'Other Source of Fund' when OTHERS is selected.");
+            if (string.Equals(p.InvestmentObjective, "OTHERS", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(p.InvestmentObjectiveOther))
+                errors.Add("Please specify 'Other Investment Objective' when OTHERS is selected.");
+
+            if (isSubmitting)
+            {
+                if (string.IsNullOrWhiteSpace(p.DeedNumber)) errors.Add("Deed Number (Akta) is mandatory before KYC submission.");
+                if (string.IsNullOrWhiteSpace(p.NpwpNumber)) errors.Add("Company NPWP is mandatory before KYC submission.");
+                if (string.IsNullOrWhiteSpace(p.OfficeAddress)) errors.Add("Company Office Address is mandatory before KYC submission.");
+                if (string.IsNullOrWhiteSpace(p.AuthorizedSignatoryName) && (req.KeyPersons is null || req.KeyPersons.Count == 0))
+                    errors.Add("At least one Board of Director / Authorized Officer is required for Institution KYC submission.");
+            }
+        }
+
+        // Bank accounts validation
+        if (isSubmitting && req.BankAccounts.Count == 0)
+            errors.Add("At least one Redemption Bank Account is mandatory before KYC submission.");
+
+        var bankKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ba in req.BankAccounts)
+        {
+            if (ba.BankId == Guid.Empty || ba.CurrencyId == Guid.Empty)
+                errors.Add("Bank and Currency must be selected for every bank account.");
+            if (string.IsNullOrWhiteSpace(ba.AccountNumber) || string.IsNullOrWhiteSpace(ba.AccountHolderName))
+                errors.Add("Account Number and Account Holder Name are required for every bank account.");
+            var key = $"{ba.BankId}:{ba.AccountNumber?.Trim()}";
+            if (!bankKeys.Add(key))
+                errors.Add($"Duplicate bank account number '{ba.AccountNumber}' on the same bank.");
+        }
+
+        // Shareholders ownership total <= 100%
+        if (req.Shareholders is { Count: > 0 })
+        {
+            decimal totalSharePct = 0m;
+            foreach (var s in req.Shareholders)
+            {
+                if (string.IsNullOrWhiteSpace(s.FullName)) errors.Add("Shareholder Name is required.");
+                if (s.OwnershipPct <= 0m || s.OwnershipPct > 100m) errors.Add($"Shareholder '{s.FullName}' ownership % must be between 0.01% and 100%.");
+                totalSharePct += s.OwnershipPct;
+            }
+            if (totalSharePct > 100.0001m)
+                errors.Add($"Total Shareholder ownership ({totalSharePct:N2}%) cannot exceed 100%.");
+        }
+
+        // Heirs allocation total <= 100%
+        if (req.Heirs is { Count: > 0 })
+        {
+            decimal totalHeirPct = 0m;
+            foreach (var h in req.Heirs)
+            {
+                if (string.IsNullOrWhiteSpace(h.FullName) || string.IsNullOrWhiteSpace(h.Relationship))
+                    errors.Add("Heir Name and Relationship are required.");
+                if (h.AllocationPct.HasValue)
+                {
+                    if (h.AllocationPct.Value <= 0m || h.AllocationPct.Value > 100m)
+                        errors.Add($"Heir '{h.FullName}' allocation % must be between 0.01% and 100%.");
+                    totalHeirPct += h.AllocationPct.Value;
+                }
+            }
+            if (totalHeirPct > 100.0001m)
+                errors.Add($"Total Heir allocation ({totalHeirPct:N2}%) cannot exceed 100%.");
+        }
+
+        // Beneficial Owners ownership total <= 100%
+        if (req.BeneficialOwners.Count > 0)
+        {
+            decimal totalBoPct = 0m;
+            foreach (var bo in req.BeneficialOwners)
+            {
+                if (string.IsNullOrWhiteSpace(bo.FullName)) errors.Add("Beneficial Owner Name is required.");
+                if (bo.OwnershipPct.HasValue)
+                {
+                    if (bo.OwnershipPct.Value <= 0m || bo.OwnershipPct.Value > 100m)
+                        errors.Add($"Beneficial Owner '{bo.FullName}' ownership % must be between 0.01% and 100%.");
+                    totalBoPct += bo.OwnershipPct.Value;
+                }
+            }
+            if (totalBoPct > 100.0001m)
+                errors.Add($"Total Beneficial Owner ownership ({totalBoPct:N2}%) cannot exceed 100%.");
+        }
+
+        // Key Persons email format
+        foreach (var kp in req.KeyPersons ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(kp.FullName)) errors.Add("BoD / Authorized Officer Name is required.");
+            if (!string.IsNullOrWhiteSpace(kp.Email) && !EmailRegex().IsMatch(kp.Email.Trim()))
+                errors.Add($"Invalid email format for {kp.RoleType} '{kp.FullName}'.");
+        }
+
+        // Documents validation
+        foreach (var doc in req.Documents ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(doc.DocumentType) || string.IsNullOrWhiteSpace(doc.DocumentNumber))
+                errors.Add("Document Type and Document Number are required for every KYC document.");
+        }
+
+        return errors;
+    }
+
+    private static List<string> ValidateClientBeforeSubmit(MiFundClient e)
+    {
+        var errors = new List<string>();
+        if (e.BankAccounts.Count == 0)
+            errors.Add("At least 1 Bank Account is required.");
+        if (e.InvestorType == MiInvestorType.Individual)
+        {
+            var p = e.IndividualProfile;
+            if (p is null) errors.Add("Individual KYC Profile is missing.");
+            else
+            {
+                if (string.IsNullOrWhiteSpace(p.NikNumber) && string.IsNullOrWhiteSpace(p.PassportNumber))
+                    errors.Add("NIK/KTP or Passport Number is missing.");
+                if (string.IsNullOrWhiteSpace(p.IdentityAddress))
+                    errors.Add("Identity Address is missing.");
+            }
+        }
+        else
+        {
+            var p = e.InstitutionProfile;
+            if (p is null) errors.Add("Institution Legal Profile is missing.");
+            else
+            {
+                if (string.IsNullOrWhiteSpace(p.DeedNumber)) errors.Add("Company Deed Number is missing.");
+                if (string.IsNullOrWhiteSpace(p.NpwpNumber)) errors.Add("Company NPWP is missing.");
+                if (string.IsNullOrWhiteSpace(p.OfficeAddress)) errors.Add("Company Office Address is missing.");
+            }
+        }
+        return errors;
     }
 
     public async Task<MiFundClientDetailDto> UpdateClientSidIfuaAsync(Guid id, UpdateClientSidIfuaRequest req, CancellationToken ct)

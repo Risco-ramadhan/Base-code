@@ -119,15 +119,17 @@ internal sealed class MiUnitTransactionConfiguration : IEntityTypeConfiguration<
 
         builder.Property(x => x.PaymentMethod).HasMaxLength(50);
         builder.Property(x => x.TransferType).HasMaxLength(50);
+        builder.Property(x => x.TransferDirection).HasMaxLength(10);
         builder.Property(x => x.SinvestReference).HasMaxLength(100);
         builder.Property(x => x.Description).HasMaxLength(500);
-        builder.Property(x => x.BreachReason).HasMaxLength(600);
+        builder.Property(x => x.BreachReason).HasMaxLength(1000);
 
         builder.HasOne(x => x.Fund).WithMany().HasForeignKey(x => x.FundId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.FundCashAccount).WithMany().HasForeignKey(x => x.FundCashAccountId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.CounterpartFund).WithMany().HasForeignKey(x => x.CounterpartFundId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.CounterpartCashAccount).WithMany().HasForeignKey(x => x.CounterpartCashAccountId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.FundClient).WithMany().HasForeignKey(x => x.FundClientId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.CounterpartClient).WithMany().HasForeignKey(x => x.CounterpartClientId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.ClientBankAccount).WithMany().HasForeignKey(x => x.ClientBankAccountId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Agent).WithMany().HasForeignKey(x => x.AgentId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Currency).WithMany().HasForeignKey(x => x.CurrencyId).OnDelete(DeleteBehavior.Restrict);
@@ -135,6 +137,8 @@ internal sealed class MiUnitTransactionConfiguration : IEntityTypeConfiguration<
         builder.HasIndex(x => new { x.NavDate, x.FundId, x.TransactionType });
         builder.HasIndex(x => new { x.FundClientId, x.NavDate });
         builder.HasIndex(x => x.LinkedSwitchPairId);
+        builder.HasIndex(x => x.TransferGroupId);
+        builder.HasIndex(x => new { x.SinvestReference, x.NavDate });
     }
 }
 

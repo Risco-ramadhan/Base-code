@@ -31,6 +31,17 @@ public sealed class MiUnitTransactionsController(ProductMiUnitRegistryService sv
         => Ok(ApiResponse<IReadOnlyList<MiUnitTransactionDto>>.Ok(
             await svc.GetUnitTransactionsAsync(status, type, channel, fundId, dateFrom, dateTo, search, ct)));
 
+    [HttpGet("preview-context")]
+    [HasPermission(Permissions.MiUnitTransactions.View)]
+    public async Task<ActionResult<ApiResponse<MiUnitTransactionPreviewContextDto>>> GetPreviewContext(
+        [FromQuery] Guid fundId,
+        [FromQuery] Guid clientId,
+        [FromQuery] DateOnly navDate,
+        [FromQuery] Guid? counterpartFundId,
+        CancellationToken ct)
+        => Ok(ApiResponse<MiUnitTransactionPreviewContextDto>.Ok(
+            await svc.GetTransactionPreviewContextAsync(fundId, clientId, navDate, counterpartFundId, ct)));
+
     [HttpPost]
     [HasPermission(Permissions.MiUnitTransactions.Manage)]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<MiUnitTransactionDto>>>> Create(

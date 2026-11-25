@@ -505,4 +505,9 @@ public sealed class MiClientsController(ProductMiFundAndKycService svc) : Contro
     [HasPermission(Permissions.MiClients.AssessRisk)]
     public async Task<ActionResult<ApiResponse<MiFundClientDetailDto>>> AssessRisk(Guid id, [FromBody] SubmitClientRiskAssessmentRequest req, CancellationToken ct)
         => Ok(ApiResponse<MiFundClientDetailDto>.Ok(await svc.SubmitClientRiskAssessmentAsync(id, req, ct), "KYC Risk Appetite computed & synchronized."));
+
+    [HttpPost("{id:guid}/weighted-risk-profile")]
+    [HasPermission(Permissions.MiClients.AssessRisk)]
+    public async Task<ActionResult<ApiResponse<MiFundClientDetailDto>>> GenerateWeightedRiskProfile(Guid id, [FromBody] GenerateWeightedRiskProfileRequest req, CancellationToken ct)
+        => Ok(ApiResponse<MiFundClientDetailDto>.Ok(await svc.GenerateWeightedRiskProfileAsync(id, req, ct), "Weighted KYC Risk Profile generated & synchronized."));
 }

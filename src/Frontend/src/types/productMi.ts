@@ -183,22 +183,62 @@ export interface MiFund {
   fundCode: string
   fundName: string
   fundType: string
+  fundCategory?: string | null
+  fundTypeInternal?: string | null
   currencyId: string
   currencyCode: string
   custodianBankId?: string | null
   custodianBankName?: string | null
+  custodianBankBranchId?: string | null
+  custodianBankBranchName?: string | null
   safekeepingAccountNo?: string | null
   sinvestCode?: string | null
+  fundSid?: string | null
+  internalCode?: string | null
+  bloombergCode?: string | null
+  isinCode?: string | null
+  nkpdName?: string | null
+  npwp?: string | null
+  ojkLetterNo?: string | null
+  maxUnits?: number | null
+  issueDate?: string | null
+  effectiveDate?: string | null
   launchDate: string
+  maturityDate?: string | null
   isDormant: boolean
   isMultishareParent: boolean
   isSyariah: boolean
+  needRecon: boolean
+  useSinvestFee: boolean
+  useInternalClosePrice: boolean
+  isHighRiskInvestment: boolean
+  isNonWht: boolean
+  allowSwitching: boolean
   managementFeePct: number
   custodyFeePct: number
   maxSubscriptionFeePct: number
   maxRedemptionFeePct: number
   maxSwitchingFeePct: number
+  defaultSubscriptionFeePct: number
+  defaultRedemptionFeePct: number
+  defaultSwitchingFeePct: number
+  managementFeeMethod?: string | null
+  sharingFeeCalculation?: string | null
+  defaultRedemptionPaymentDays: number
+  navRoundingMode: 'HalfUp' | 'RoundDown' | 'RoundUp'
   navDecimalPrecision: number
+  unitRoundingMode: 'HalfUp' | 'RoundDown' | 'RoundUp'
+  unitDecimalPlaces: number
+  minInitialSubscription: number
+  minSubsequentSubscription: number
+  minRedemptionAmount: number
+  minRemainingBalanceUnits: number
+  minRemainingBalanceAmount: number
+  maxRedemptionPerDayPct?: number | null
+  maxRedemptionPerDayAmount?: number | null
+  maxSwitchingPerDayAmount?: number | null
+  minSwitchOutAmount: number
+  minSwitchInAmount: number
   description?: string | null
   workflow: MiApprovableMeta
 }
@@ -250,19 +290,84 @@ export interface MiFundRiskProfileRule {
 }
 
 export interface MiClientIndividualProfile {
-  fullName: string; nikNumber?: string | null; passportNumber?: string | null; npwpNumber?: string | null; birthPlace?: string | null; birthDate?: string | null; gender?: string | null; nationality: string; identityCity?: string | null; identityAddress?: string | null; correspondenceAddress?: string | null; email?: string | null; phoneNumber?: string | null; occupation?: string | null; employerName?: string | null; incomeBracket?: string | null; sourceOfFund?: string | null; isPep: boolean; familyRelationshipSummary?: string | null
+  fullName: string; firstName?: string | null; middleName?: string | null; lastName?: string | null
+  identityType?: string | null; nikNumber?: string | null; passportNumber?: string | null
+  identityRegDate?: string | null; identityExpDate?: string | null; identityLifetime: boolean
+  npwpNumber?: string | null; npwpRegDate?: string | null
+  birthPlace?: string | null; birthDate?: string | null; birthCountry?: string | null
+  gender?: string | null; religion?: string | null; maritalStatus?: string | null; education?: string | null; mothersMaidenName?: string | null
+  nationality: string; email?: string | null; phoneNumber?: string | null; mobilePhone?: string | null; faxNumber?: string | null
+  identityCountry?: string | null; identityProvince?: string | null; identityCity?: string | null; identityDistrict?: string | null; identitySubDistrict?: string | null; identityRt?: string | null; identityRw?: string | null; identityZipCode?: string | null; identityAddress?: string | null
+  correspondenceSameAsIdentity: boolean; correspondenceCountry?: string | null; correspondenceProvince?: string | null; correspondenceCity?: string | null; correspondenceDistrict?: string | null; correspondenceSubDistrict?: string | null; correspondenceRt?: string | null; correspondenceRw?: string | null; correspondenceZipCode?: string | null; correspondenceAddress?: string | null
+  domicileSameAsIdentity: boolean; domicileCountry?: string | null; domicileProvince?: string | null; domicileCity?: string | null; domicileDistrict?: string | null; domicileSubDistrict?: string | null; domicileRt?: string | null; domicileRw?: string | null; domicileZipCode?: string | null; domicileAddress?: string | null
+  occupation?: string | null; employerName?: string | null; jobPosition?: string | null; lengthOfEmploymentMonths?: number | null
+  incomeBracket?: string | null; additionalIncomeBracket?: string | null
+  sourceOfFund?: string | null; sourceOfFundOther?: string | null
+  investmentObjective?: string | null; investmentObjectiveOther?: string | null
+  officeCountry?: string | null; officeProvince?: string | null; officeCity?: string | null; officeDistrict?: string | null; officeSubDistrict?: string | null; officeZipCode?: string | null; officeAddress?: string | null; officePhone?: string | null
+  isPep: boolean; isUsPerson: boolean; fatcaStatus?: string | null; tinNumber?: string | null; foreignTinNumber?: string | null; tinIssuanceCountry?: string | null
+  familyRelationshipSummary?: string | null
 }
 
 export interface MiClientInstitutionProfile {
-  companyName: string; deedNumber?: string | null; deedDate?: string | null; npwpNumber?: string | null; nibNumber?: string | null; domicileCountry: string; legalForm?: string | null; industrySector?: string | null; assetSizeBracket?: string | null; incomeBracket?: string | null; annualRevenue?: number | null; officeAddress?: string | null; contactPersonName?: string | null; contactEmail?: string | null; contactPhone?: string | null; authorizedSignatoryName?: string | null
+  companyName: string; companyType?: string | null; characteristic?: string | null; lineOfBusiness?: string | null; lineOfBusinessOther?: string | null
+  deedNumber?: string | null; deedDate?: string | null; establishmentPlace?: string | null; establishmentDate?: string | null; establishmentCountry?: string | null
+  npwpNumber?: string | null; npwpRegDate?: string | null; nibNumber?: string | null
+  siupNumber?: string | null; siupExpDate?: string | null; skdNumber?: string | null; skdExpDate?: string | null
+  domicileCountry: string; legalForm?: string | null; industrySector?: string | null
+  assetSizeBracket?: string | null; incomeBracket?: string | null; annualRevenue?: number | null
+  assetLast1Year?: number | null; assetLast2Year?: number | null; assetLast3Year?: number | null
+  operatingProfitLast1Year?: number | null; operatingProfitLast2Year?: number | null; operatingProfitLast3Year?: number | null
+  sourceOfFund?: string | null; sourceOfFundOther?: string | null; investmentObjective?: string | null; investmentObjectiveOther?: string | null
+  companyCountry?: string | null; companyProvince?: string | null; companyCity?: string | null; companyDistrict?: string | null; companySubDistrict?: string | null; companyZipCode?: string | null; officeAddress?: string | null
+  domicileSameAsCompany: boolean; domicileProvince?: string | null; domicileCity?: string | null; domicileDistrict?: string | null; domicileSubDistrict?: string | null; domicileZipCode?: string | null; domicileAddress?: string | null
+  contactPersonName?: string | null; contactEmail?: string | null; contactPhone?: string | null; faxNumber?: string | null; website?: string | null; authorizedSignatoryName?: string | null
+  fatcaStatus?: string | null; giinNumber?: string | null; substantialUsOwnerName?: string | null; substantialUsOwnerAddress?: string | null; substantialUsOwnerTin?: string | null
 }
 
 export interface MiClientBankAccount {
-  id?: string; bankId: string; bankName?: string; bankBranchId?: string | null; bankBranchName?: string | null; currencyId: string; currencyCode?: string; accountNumber: string; accountHolderName: string; isDefaultRedemption: boolean
+  id?: string; bankId: string; bankName?: string; bankBranchId?: string | null; bankBranchName?: string | null; currencyId: string; currencyCode?: string
+  accountNumber: string; accountHolderName: string; bicCode?: string | null; biMemberCode?: string | null; isDefaultRedemption: boolean
 }
 
 export interface MiClientBeneficialOwner {
-  id?: string; fullName: string; relationship?: string | null; identityType?: string | null; identityNumber?: string | null; nationality?: string | null; ownershipPct?: number | null; isPep: boolean
+  id?: string; boKind: 'Individual' | 'Entity'; fullName: string; relationship?: string | null
+  identityType?: string | null; identityNumber?: string | null; identityExpDate?: string | null; nationality?: string | null
+  birthPlace?: string | null; birthDate?: string | null; email?: string | null; phoneNumber?: string | null
+  occupation?: string | null; incomeBracket?: string | null; sourceOfFund?: string | null; address?: string | null
+  companyType?: string | null; characteristic?: string | null; lineOfBusiness?: string | null; nibNumber?: string | null; npwpNumber?: string | null
+  ownershipPct?: number | null; isPep: boolean
+}
+
+export interface MiClientFamilyMember {
+  id?: string; relationship: string; fullName: string; mobilePhone?: string | null; birthPlace?: string | null; birthDate?: string | null
+  identityType?: string | null; identityNumber?: string | null; occupation?: string | null; incomeBracket?: string | null
+  sourceOfFund?: string | null; officeName?: string | null; jobPosition?: string | null; address?: string | null
+}
+
+export interface MiClientHeir {
+  id?: string; fullName: string; relationship: string; identityType?: string | null; identityNumber?: string | null
+  phoneNumber?: string | null; allocationPct?: number | null; address?: string | null
+}
+
+export interface MiClientShareholder {
+  id?: string; shareholderType: 'Individual' | 'Entity'; fullName: string; nationality?: string | null
+  identityOrNibNumber?: string | null; registrationDate?: string | null; ownershipPct: number; isPep: boolean; registeredAddress?: string | null
+}
+
+export interface MiClientKeyPerson {
+  id?: string; roleType: 'BoD' | 'AuthorizedOfficer'; fullName: string; positionTitle?: string | null
+  email?: string | null; phoneNumber?: string | null; birthPlace?: string | null; birthDate?: string | null
+  nationality?: string | null; identityType?: string | null; identityNumber?: string | null; identityExpDate?: string | null
+  npwpNumber?: string | null; isPep: boolean; address?: string | null
+}
+
+export interface MiClientAgentAssignment {
+  id?: string; agentId: string; agentCode?: string; agentName?: string; effectiveDate: string; isPrimary: boolean; remarks?: string | null
+}
+
+export interface MiClientDocument {
+  id?: string; documentType: string; documentNumber: string; fileName?: string | null; storagePath?: string | null; expiryDate?: string | null; isVerified: boolean
 }
 
 export interface MiClientRiskAssessment {
@@ -276,17 +381,26 @@ export interface MiClientAmendmentSnapshot {
 export interface MiFundClientListItem {
   id: string; clientCode: string; cifNumber?: string | null; investorType: 'Individual' | 'Institution'; salesChannel: 'Direct' | 'APERD'
   agentId?: string | null; agentName?: string | null; displayName: string; sidNumber?: string | null; ifuaNumber?: string | null; ifuaStatus: 'Pending' | 'Active' | 'Suspended'
-  isActive: boolean; isSuspended: boolean; onlineFlag: boolean; effectiveRiskAppetiteCode?: string | null
+  isActive: boolean; isSuspended: boolean; cantSubscribe: boolean; cantRedeem: boolean; cantSwitch: boolean; isAffiliated: boolean
+  onlineFlag: boolean; effectiveRiskAppetiteCode?: string | null; weightedRiskScore?: number | null
   isWatchlistFlagged: boolean; watchlistMatchSummary?: string | null; lastAmendmentAt?: string | null; workflow: MiApprovableMeta
 }
 
 export interface MiFundClientDetail extends MiFundClientListItem {
-  suspensionReason?: string | null; assetOwner?: string | null; isSellingAgent: boolean; sellingAgentCode?: string | null; kycStatementType?: string | null; description?: string | null
+  suspensionReason?: string | null; openingDateSinvest?: string | null; deactivationDate?: string | null
+  activeStatusMaster?: string | null; activeStatusSubRek?: string | null
+  assetOwner?: string | null; isSellingAgent: boolean; sellingAgentCode?: string | null; kycStatementType?: string | null; description?: string | null
   activeRiskAssessmentId?: string | null; effectiveRiskTierId?: string | null
   individualProfile?: MiClientIndividualProfile | null
   institutionProfile?: MiClientInstitutionProfile | null
   bankAccounts: MiClientBankAccount[]
   beneficialOwners: MiClientBeneficialOwner[]
+  familyMembers: MiClientFamilyMember[]
+  heirs: MiClientHeir[]
+  shareholders: MiClientShareholder[]
+  keyPersons: MiClientKeyPerson[]
+  agentAssignments: MiClientAgentAssignment[]
+  documents: MiClientDocument[]
   riskAssessments: MiClientRiskAssessment[]
   amendments: MiClientAmendmentSnapshot[]
 }
@@ -298,8 +412,9 @@ export interface MiUnitTransaction {
   id: string; entryDate: string; navDate: string; paymentDate?: string | null
   transactionType: 'Subscription' | 'Redemption' | 'SwitchingOut' | 'SwitchingIn' | 'UnitTransfer'
   transactionChannel: 'Direct' | 'APERD' | 'RegularInstruction'
-  fundId: string; fundCode: string; fundName: string; fundCashAccountId?: string | null
-  counterpartFundId?: string | null; counterpartFundCode?: string | null; linkedSwitchPairId?: string | null
+  fundId: string; fundCode: string; fundName: string; fundCashAccountId?: string | null; fundCashAccountSummary?: string | null
+  counterpartFundId?: string | null; counterpartFundCode?: string | null; counterpartCashAccountId?: string | null; linkedSwitchPairId?: string | null
+  transferGroupId?: string | null; transferDirection?: 'OUT' | 'IN' | null; counterpartClientId?: string | null; counterpartClientName?: string | null
   fundClientId: string; clientCode: string; clientName: string; clientBankAccountId?: string | null; clientBankSummary?: string | null
   agentId?: string | null; agentName?: string | null; currencyId: string; currencyCode: string
   inputMode: 'Amount' | 'Unit' | 'AllUnit'; grossAmount: number; feeType: 'Percent' | 'Amount'; feeCalculationType: 'Include' | 'Exclude'
@@ -308,6 +423,26 @@ export interface MiUnitTransaction {
   paymentMethod?: string | null; transferType?: string | null; sinvestReference?: string | null; description?: string | null
   isHighRiskBreached: boolean; breachReason?: string | null
   workflow: MiApprovableMeta
+}
+
+export interface MiUnitTransactionPreviewContext {
+  fundId: string; fundCode: string; currencyCode: string
+  navPerUnit: number; navSource: string; counterpartNavPerUnit?: number | null
+  clientCurrentUnits: number; isInitialSubscription: boolean
+  defaultPaymentDate: string; defaultRedemptionPaymentDays: number
+  defaultClientBankAccountId?: string | null; defaultAgentId?: string | null
+  clientIsSuspended: boolean; clientCantSubscribe: boolean; clientCantRedeem: boolean; clientCantSwitch: boolean
+  clientIsWatchlistFlagged: boolean; clientEffectiveRiskCode?: string | null; fundRequiredRiskCode?: string | null
+  fundAllowSwitching: boolean; fundIsDormant: boolean
+  minInitialSubscription: number; minSubsequentSubscription: number
+  minRedemptionAmount: number; minRemainingBalanceUnits: number; minRemainingBalanceAmount: number
+  maxRedemptionPerDayAmount?: number | null; maxSwitchingPerDayAmount?: number | null
+  minSwitchOutAmount: number; minSwitchInAmount: number
+  defaultSubscriptionFeePct: number; defaultRedemptionFeePct: number; defaultSwitchingFeePct: number
+  maxSubscriptionFeePct: number; maxRedemptionFeePct: number; maxSwitchingFeePct: number
+  navDecimalPrecision: number; unitDecimalPlaces: number
+  clientBankAccounts: MiClientBankAccount[]
+  fundCashAccounts: MiFundCashAccount[]
 }
 
 export interface MiAperdStagingRow {

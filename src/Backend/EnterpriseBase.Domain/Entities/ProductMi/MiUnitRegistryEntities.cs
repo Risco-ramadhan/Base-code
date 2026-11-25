@@ -104,6 +104,12 @@ public class MiUnitTransaction : ApprovableEntity<Guid>
     public MiFundCashAccount? CounterpartCashAccount { get; set; }
     public Guid? LinkedSwitchPairId { get; set; }
 
+    // For Unit Transfer / Inheritance split (1 Source OUT -> 1..N Recipient IN)
+    public Guid? TransferGroupId { get; set; }
+    public string? TransferDirection { get; set; } // "OUT" | "IN"
+    public Guid? CounterpartClientId { get; set; }
+    public MiFundClient? CounterpartClient { get; set; }
+
     public Guid FundClientId { get; set; }
     public MiFundClient FundClient { get; set; } = null!;
     public Guid? ClientBankAccountId { get; set; }

@@ -63,6 +63,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<MiFundClientInstitutionProfile> MiFundClientInstitutionProfiles => Set<MiFundClientInstitutionProfile>();
     public DbSet<MiFundClientBankAccount> MiFundClientBankAccounts => Set<MiFundClientBankAccount>();
     public DbSet<MiFundClientBeneficialOwner> MiFundClientBeneficialOwners => Set<MiFundClientBeneficialOwner>();
+    public DbSet<MiFundClientFamilyMember> MiFundClientFamilyMembers => Set<MiFundClientFamilyMember>();
+    public DbSet<MiFundClientHeir> MiFundClientHeirs => Set<MiFundClientHeir>();
+    public DbSet<MiFundClientShareholder> MiFundClientShareholders => Set<MiFundClientShareholder>();
+    public DbSet<MiFundClientKeyPerson> MiFundClientKeyPersons => Set<MiFundClientKeyPerson>();
+    public DbSet<MiFundClientAgentAssignment> MiFundClientAgentAssignments => Set<MiFundClientAgentAssignment>();
     public DbSet<MiFundClientDocument> MiFundClientDocuments => Set<MiFundClientDocument>();
     public DbSet<MiClientRiskAssessment> MiClientRiskAssessments => Set<MiClientRiskAssessment>();
     public DbSet<MiClientAmendmentSnapshot> MiClientAmendmentSnapshots => Set<MiClientAmendmentSnapshot>();

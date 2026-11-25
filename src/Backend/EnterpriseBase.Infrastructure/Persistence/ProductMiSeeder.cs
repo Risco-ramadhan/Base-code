@@ -15,6 +15,33 @@ public sealed class ProductMiSeeder(AppDbContext dbContext, ILogger<ProductMiSee
         // Seed domain master & sample records once (idempotent check on MST_Currency)
         if (await dbContext.MiCurrencies.AnyAsync(ct))
         {
+            var legacyFunds = await dbContext.MiFunds.Where(f => f.UnitDecimalPlaces == 0).ToListAsync(ct);
+            if (legacyFunds.Count > 0)
+            {
+                foreach (var f in legacyFunds)
+                {
+                    f.FundCategory ??= "OpenEnd";
+                    f.FundTypeInternal ??= "Retail";
+                    f.AllowSwitching = true;
+                    f.NeedRecon = true;
+                    f.DefaultRedemptionPaymentDays = 2;
+                    f.UnitDecimalPlaces = 4;
+                    f.NavRoundingMode = MiRoundingMode.HalfUp;
+                    f.UnitRoundingMode = MiRoundingMode.RoundDown;
+                    f.MinInitialSubscription = 100_000m;
+                    f.MinSubsequentSubscription = 100_000m;
+                    f.MinRedemptionAmount = 100_000m;
+                    f.MinRemainingBalanceUnits = 100m;
+                    f.MinRemainingBalanceAmount = 100_000m;
+                    f.MinSwitchOutAmount = 100_000m;
+                    f.MinSwitchInAmount = 100_000m;
+                    if (f.DefaultSubscriptionFeePct == 0m) f.DefaultSubscriptionFeePct = Math.Min(1.0m, f.MaxSubscriptionFeePct > 0 ? f.MaxSubscriptionFeePct : 1.0m);
+                    if (f.DefaultRedemptionFeePct == 0m) f.DefaultRedemptionFeePct = Math.Min(0.5m, f.MaxRedemptionFeePct > 0 ? f.MaxRedemptionFeePct : 0.5m);
+                    if (f.DefaultSwitchingFeePct == 0m) f.DefaultSwitchingFeePct = Math.Min(0.5m, f.MaxSwitchingFeePct > 0 ? f.MaxSwitchingFeePct : 0.5m);
+                }
+                await dbContext.SaveChangesAsync(ct);
+                logger.LogInformation("Backfilled complex Fund defaults (T+2, thresholds, rounding) for {Count} existing funds.", legacyFunds.Count);
+            }
             return;
         }
 
@@ -220,18 +247,35 @@ public sealed class ProductMiSeeder(AppDbContext dbContext, ILogger<ProductMiSee
             FundCode = "MI-EQ01",
             FundName = "Reksa Dana ProductMI Saham Unggulan",
             FundType = MiFundType.Equity,
+            FundCategory = "OpenEnd",
+            FundTypeInternal = "Retail",
             CurrencyId = idr.Id,
             CustodianBankId = bca.Id,
             SafekeepingAccountNo = "SK-BCA-9901001",
             SinvestCode = "PMIEQ01IDR00",
+            IsinCode = "IDN000490101",
             LaunchDate = new DateOnly(2022, 3, 15),
             IsMultishareParent = true,
+            AllowSwitching = true,
+            NeedRecon = true,
             ManagementFeePct = 2.0000m,
             CustodyFeePct = 0.2000m,
             MaxSubscriptionFeePct = 2.0000m,
             MaxRedemptionFeePct = 1.0000m,
             MaxSwitchingFeePct = 1.0000m,
+            DefaultSubscriptionFeePct = 1.0000m,
+            DefaultRedemptionFeePct = 0.5000m,
+            DefaultSwitchingFeePct = 0.5000m,
+            DefaultRedemptionPaymentDays = 2,
             NavDecimalPrecision = 4,
+            UnitDecimalPlaces = 4,
+            MinInitialSubscription = 100_000m,
+            MinSubsequentSubscription = 100_000m,
+            MinRedemptionAmount = 100_000m,
+            MinRemainingBalanceUnits = 100m,
+            MinRemainingBalanceAmount = 100_000m,
+            MinSwitchOutAmount = 100_000m,
+            MinSwitchInAmount = 100_000m,
             Description = "Reksa Dana Saham unggulan multishare (Induk)."
         }, "FND-SEED-0001", now);
 
@@ -240,17 +284,34 @@ public sealed class ProductMiSeeder(AppDbContext dbContext, ILogger<ProductMiSee
             FundCode = "MI-EQ01A",
             FundName = "Reksa Dana ProductMI Saham Unggulan Kelas A",
             FundType = MiFundType.Equity,
+            FundCategory = "OpenEnd",
+            FundTypeInternal = "Retail",
             CurrencyId = idr.Id,
             CustodianBankId = bca.Id,
             SafekeepingAccountNo = "SK-BCA-9901001A",
             SinvestCode = "PMIEQ01AIDR0",
+            IsinCode = "IDN000490102",
             LaunchDate = new DateOnly(2023, 1, 10),
+            AllowSwitching = true,
+            NeedRecon = true,
             ManagementFeePct = 2.0000m,
             CustodyFeePct = 0.2000m,
             MaxSubscriptionFeePct = 2.0000m,
             MaxRedemptionFeePct = 1.0000m,
             MaxSwitchingFeePct = 1.0000m,
+            DefaultSubscriptionFeePct = 1.0000m,
+            DefaultRedemptionFeePct = 0.5000m,
+            DefaultSwitchingFeePct = 0.5000m,
+            DefaultRedemptionPaymentDays = 2,
             NavDecimalPrecision = 4,
+            UnitDecimalPlaces = 4,
+            MinInitialSubscription = 100_000m,
+            MinSubsequentSubscription = 100_000m,
+            MinRedemptionAmount = 100_000m,
+            MinRemainingBalanceUnits = 100m,
+            MinRemainingBalanceAmount = 100_000m,
+            MinSwitchOutAmount = 100_000m,
+            MinSwitchInAmount = 100_000m,
             Description = "Share Class A (Retail)."
         }, "FND-SEED-0002", now);
 
@@ -259,17 +320,34 @@ public sealed class ProductMiSeeder(AppDbContext dbContext, ILogger<ProductMiSee
             FundCode = "MI-FI01",
             FundName = "Reksa Dana ProductMI Pendapatan Tetap Utama",
             FundType = MiFundType.FixedIncome,
+            FundCategory = "OpenEnd",
+            FundTypeInternal = "Retail",
             CurrencyId = idr.Id,
             CustodianBankId = bmri.Id,
             SafekeepingAccountNo = "SK-BMRI-8802001",
             SinvestCode = "PMIFI01IDR00",
+            IsinCode = "IDN000490201",
             LaunchDate = new DateOnly(2021, 7, 1),
+            AllowSwitching = true,
+            NeedRecon = true,
             ManagementFeePct = 1.2500m,
             CustodyFeePct = 0.1500m,
             MaxSubscriptionFeePct = 1.0000m,
             MaxRedemptionFeePct = 1.0000m,
             MaxSwitchingFeePct = 0.5000m,
+            DefaultSubscriptionFeePct = 0.5000m,
+            DefaultRedemptionFeePct = 0.5000m,
+            DefaultSwitchingFeePct = 0.2500m,
+            DefaultRedemptionPaymentDays = 2,
             NavDecimalPrecision = 4,
+            UnitDecimalPlaces = 4,
+            MinInitialSubscription = 100_000m,
+            MinSubsequentSubscription = 100_000m,
+            MinRedemptionAmount = 100_000m,
+            MinRemainingBalanceUnits = 100m,
+            MinRemainingBalanceAmount = 100_000m,
+            MinSwitchOutAmount = 100_000m,
+            MinSwitchInAmount = 100_000m,
             Description = "Reksa Dana Pendapatan Tetap Non-Multishare (SBN & SRBI)."
         }, "FND-SEED-0003", now);
 
