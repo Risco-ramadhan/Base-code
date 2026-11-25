@@ -255,6 +255,9 @@ public sealed class ApprovalHandlers(
             nameof(MiCorporateAction) => await dbContext.MiCorporateActions.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
             nameof(MiExercise) => await dbContext.MiExercises.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
             nameof(MiAssetMovement) => await dbContext.MiAssetMovements.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiCloseNav) => await dbContext.MiCloseNavs.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiChartOfAccountMapping) => await dbContext.MiChartOfAccountMappings.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
+            nameof(MiTbReconcileBatch) => await dbContext.MiTbReconcileBatches.FirstOrDefaultAsync(x => x.Id == instance.EntityId, ct),
             _ => null
         };
 

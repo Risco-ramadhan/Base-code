@@ -96,6 +96,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<MiHighRiskAlert> MiHighRiskAlerts => Set<MiHighRiskAlert>();
     public DbSet<MiAmlTransactionAlert> MiAmlTransactionAlerts => Set<MiAmlTransactionAlert>();
 
+    // ProductMI Fase 4 — Cluster E: Fund Accounting, EOD Trails, Close NAV, Journals & TB Reconcile
+    public DbSet<MiEodBatchRun> MiEodBatchRuns => Set<MiEodBatchRun>();
+    public DbSet<MiPortfolioValuation> MiPortfolioValuations => Set<MiPortfolioValuation>();
+    public DbSet<MiCloseNav> MiCloseNavs => Set<MiCloseNav>();
+    public DbSet<MiChartOfAccountMapping> MiChartOfAccountMappings => Set<MiChartOfAccountMapping>();
+    public DbSet<MiJournalHeader> MiJournalHeaders => Set<MiJournalHeader>();
+    public DbSet<MiJournalLine> MiJournalLines => Set<MiJournalLine>();
+    public DbSet<MiTbReconcileBatch> MiTbReconcileBatches => Set<MiTbReconcileBatch>();
+    public DbSet<MiTbReconcileItem> MiTbReconcileItems => Set<MiTbReconcileItem>();
+    public DbSet<MiTbReconcileLock> MiTbReconcileLocks => Set<MiTbReconcileLock>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -118,6 +129,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.ApplyProductMiConfigurations();
         modelBuilder.ApplyProductMiPhase2Configurations();
         modelBuilder.ApplyProductMiPhase3Configurations();
+        modelBuilder.ApplyProductMiPhase4Configurations();
     }
 }
 

@@ -461,3 +461,78 @@ export interface MiAssetMovement {
   currentBalanceUnits: number; movePercentage: number; moveUnits: number; valuationPrice: number; moveValue: number
   reason?: string | null; workflow: MiApprovableMeta
 }
+
+// =========================================================================
+// Fase 4 — Fund Accounting, EOD Trails, Close NAV, Journals, TB & Reports
+// =========================================================================
+export interface MiEodBatchRun {
+  id: string; batchNumber: string; valuationDate: string; fundId?: string | null; fundCode?: string | null
+  batchScope: string; runStatus: 'Running' | 'Completed' | 'Superseded' | 'Voided'
+  stepSummaryJson: string; logMessages?: string | null; voidReason?: string | null; voidedBy?: string | null; voidedAt?: string | null; createdAt: string
+}
+
+export interface MiPortfolioValuation {
+  id: string; eodBatchRunId?: string | null; valuationDate: string; fundId: string; fundCode: string
+  instrumentId: string; instrumentCode: string; instrumentName: string; instrumentGroup: string
+  holdingUnits: number; avgCostPrice: number; avgFxRate: number; marketClosePrice: number
+  marketValueBase: number; unrealizedGainLoss: number; accruedCouponOrInterest: number
+}
+
+export interface MiCloseNav {
+  id: string; eodBatchRunId?: string | null; navDate: string; fundId: string; fundCode: string; fundName: string
+  totalAssets: number; totalLiabilities: number; netAssetValue: number; outstandingUnits: number
+  navPerUnit: number; navSource: string; isSyncedToClosePrice: boolean; notes?: string | null; workflow: MiApprovableMeta
+}
+
+export interface MiChartOfAccountMapping {
+  id: string; custodianBankId?: string | null; custodianBankCode?: string | null; custodianAccountCode: string; custodianAccountName: string
+  internalAccountCode: string; internalAccountName: string; normalBalance: string
+  toleranceAmount: number; journalEventCode?: string | null; isActive: boolean; workflow: MiApprovableMeta
+}
+
+export interface MiJournalLine {
+  id: string; lineNo: number; internalAccountCode: string; accountName: string
+  debitAmount: number; creditAmount: number; currencyId: string; currencyCode: string; fxRate: number; baseAmount: number
+}
+
+export interface MiJournalHeader {
+  id: string; journalNumber: string; eodBatchRunId?: string | null; postingDate: string; fundId: string; fundCode: string
+  journalEventCode: string; sourceEntityType?: string | null; description: string
+  totalDebit: number; totalCredit: number; isReversal: boolean; reversedJournalId?: string | null; createdAt: string
+  lines: MiJournalLine[]
+}
+
+export interface MiTbReconcileItem {
+  id: string; internalAccountCode: string; accountName: string; custodianAccountCode?: string | null
+  glBalance: number; bkBalance: number; variance: number; toleranceAmount: number
+  matchStatus: 'Matched' | 'WithinTolerance' | 'Mismatch'
+}
+
+export interface MiTbReconcileBatch {
+  id: string; valueDate: string; custodianBankId: string; custodianBankName: string
+  fundId: string; fundCode: string; fundName: string; isMultishareParent: boolean
+  totalAccounts: number; matchedCount: number; withinToleranceCount: number; mismatchCount: number
+  notes?: string | null; items: MiTbReconcileItem[]; workflow: MiApprovableMeta
+}
+
+export interface MiTbReconcileLock {
+  id: string; valueDate: string; fundId: string; fundCode: string; isLocked: boolean
+  lockedAt?: string | null; lockedBy?: string | null; unlockedAt?: string | null; unlockedBy?: string | null; remarks?: string | null
+}
+
+export interface MiRiskProfileMonitoringRow {
+  sidNumber?: string | null; ifuaNumber?: string | null; clientCode: string; clientName: string
+  fundCode: string; investorRiskProfile?: string | null; fundRiskProfile?: string | null
+  unitPosition: number; cashPosition: number; isRiskMismatch: boolean
+}
+
+export interface MiPvrReportRow {
+  valuationDate: string; fundCode: string; instrumentCode: string; instrumentName: string; instrumentGroup: string
+  holdingUnits: number; avgCostPrice: number; avgFxRate: number; marketClosePrice: number
+  marketValueBase: number; unrealizedGainLoss: number; weightPct: number
+}
+
+export interface MiTrialBalanceRow {
+  fundCode: string; internalAccountCode: string; accountName: string
+  totalDebit: number; totalCredit: number; netBalance: number
+}

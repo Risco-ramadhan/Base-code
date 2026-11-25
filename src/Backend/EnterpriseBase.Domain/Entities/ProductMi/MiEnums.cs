@@ -283,3 +283,56 @@ public enum MiAlertResolutionStatus
     Suspended = 2,
     ReportedPPATK = 3
 }
+
+// =========================================================================
+// Fase 4 — Fund Accounting, EOD Trails, Close NAV, Journals & TB Reconcile
+// =========================================================================
+
+public enum MiEodBatchScope
+{
+    Portfolio = 0,
+    UnitRegistry = 1,
+    FundJournal = 2,
+    FullEod = 3
+}
+
+public enum MiEodBatchStatus
+{
+    Running = 0,
+    Completed = 1,
+    Superseded = 2,
+    Voided = 3
+}
+
+public enum MiNavSource
+{
+    Calculated = 0,
+    SinvestImport = 1,
+    Adjusted = 2
+}
+
+public enum MiNormalBalance
+{
+    Debit = 0,
+    Credit = 1
+}
+
+public enum MiJournalEventCode
+{
+    SUBS = 0,
+    SUBS_FEE = 1,
+    REDEMP = 2,
+    SWITCH = 3,
+    INVEST_BUY = 4,
+    INVEST_SELL = 5,
+    FEE_MGMT = 6,
+    DIVIDEN = 7,
+    REVERSAL = 8
+}
+
+public enum MiTbMatchStatus
+{
+    Matched = 0,
+    WithinTolerance = 1,
+    Mismatch = 2
+}

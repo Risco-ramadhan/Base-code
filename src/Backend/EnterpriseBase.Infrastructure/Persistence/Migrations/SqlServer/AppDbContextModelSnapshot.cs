@@ -1793,6 +1793,123 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.ToTable("MST_BlacklistEntry", (string)null);
                 });
 
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiChartOfAccountMapping", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApprovalInstanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ApprovalStatus")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("CurrentStepOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CustodianAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("CustodianAccountName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("CustodianBankId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime?>("FinalizedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FinalizedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("InternalAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("InternalAccountName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("JournalEventCode")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("NormalBalance")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("StatusRemarks")
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubmittedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<decimal>("ToleranceAmount")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<int>("TotalSteps")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovalStatus");
+
+                    b.HasIndex("DocumentNumber")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("CustodianBankId", "CustodianAccountCode", "InternalAccountCode");
+
+                    b.ToTable("MST_ChartOfAccountMapping", (string)null);
+                });
+
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiClientAmendmentSnapshot", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1900,6 +2017,129 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.HasIndex("FundClientId");
 
                     b.ToTable("TRX_ClientRiskAssessment", (string)null);
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiCloseNav", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApprovalInstanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ApprovalStatus")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("CurrentStepOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<Guid?>("EodBatchRunId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("FinalizedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FinalizedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid>("FundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSyncedToClosePrice")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly>("NavDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("NavPerUnit")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("decimal(24,10)");
+
+                    b.Property<string>("NavSource")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<decimal>("NetAssetValue")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("OutstandingUnits")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("decimal(24,10)");
+
+                    b.Property<string>("StatusRemarks")
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubmittedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<decimal>("TotalAssets")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<decimal>("TotalLiabilities")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<int>("TotalSteps")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovalStatus");
+
+                    b.HasIndex("DocumentNumber")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("EodBatchRunId");
+
+                    b.HasIndex("FundId");
+
+                    b.HasIndex("NavDate", "FundId");
+
+                    b.ToTable("TRX_CloseNav", (string)null);
                 });
 
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiClosePrice", b =>
@@ -2967,6 +3207,88 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.HasIndex("FundClientId");
 
                     b.ToTable("TRX_DistributedIncomeAllocation", (string)null);
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiEodBatchRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BatchNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("BatchScope")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("FundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LogMessages")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RunStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("StepSummaryJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("SupersededByBatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateOnly>("ValuationDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("VoidedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("VoidedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BatchNumber")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("FundId");
+
+                    b.HasIndex("ValuationDate", "FundId");
+
+                    b.ToTable("TRX_EodBatchRun", (string)null);
                 });
 
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiExercise", b =>
@@ -5415,6 +5737,143 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.ToTable("MST_Issuer", (string)null);
                 });
 
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiJournalHeader", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("EodBatchRunId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("FundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsReversal")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("JournalEventCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("JournalNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateOnly>("PostingDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("ReversedJournalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SourceEntityId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceEntityType")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<decimal>("TotalCredit")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<decimal>("TotalDebit")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EodBatchRunId");
+
+                    b.HasIndex("FundId");
+
+                    b.HasIndex("JournalNumber")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("PostingDate", "FundId");
+
+                    b.ToTable("TRX_JournalHeader", (string)null);
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiJournalLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccountName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("BaseAmount")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<decimal>("CreditAmount")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<Guid>("CurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("DebitAmount")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<decimal>("FxRate")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("decimal(24,10)");
+
+                    b.Property<string>("InternalAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<Guid>("JournalHeaderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurrencyId");
+
+                    b.HasIndex("JournalHeaderId", "LineNo");
+
+                    b.ToTable("TRX_JournalLine", (string)null);
+                });
+
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiMarketHoliday", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5701,6 +6160,86 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .IsUnique();
 
                     b.ToTable("TRX_OrderTimeDepositDetail", (string)null);
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiPortfolioValuation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("AccruedCouponOrInterest")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<decimal>("AvgCostPrice")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("decimal(24,10)");
+
+                    b.Property<decimal>("AvgFxRate")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("decimal(24,10)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("EodBatchRunId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("FundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("HoldingUnits")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("decimal(24,10)");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("MarketClosePrice")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("decimal(24,10)");
+
+                    b.Property<decimal>("MarketValueBase")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<decimal>("UnrealizedGainLoss")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateOnly>("ValuationDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EodBatchRunId");
+
+                    b.HasIndex("FundId");
+
+                    b.HasIndex("InstrumentId");
+
+                    b.HasIndex("ValuationDate", "FundId", "InstrumentId");
+
+                    b.ToTable("TRX_PortfolioValuation", (string)null);
                 });
 
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiRegularInstruction", b =>
@@ -6366,6 +6905,253 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.HasIndex("SectorId");
 
                     b.ToTable("MST_SubSector", (string)null);
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiTbReconcileBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApprovalInstanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ApprovalStatus")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("CurrentStepOrder")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("CustodianBankId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime?>("FinalizedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FinalizedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid>("FundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsMultishareParent")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MatchedCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MismatchCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("StatusRemarks")
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubmittedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("TotalAccounts")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TotalSteps")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateOnly>("ValueDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("WithinToleranceCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovalStatus");
+
+                    b.HasIndex("CustodianBankId");
+
+                    b.HasIndex("DocumentNumber")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("FundId");
+
+                    b.HasIndex("ValueDate", "FundId");
+
+                    b.ToTable("TRX_TbReconcileBatch", (string)null);
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiTbReconcileItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccountName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("BkBalance")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CustodianAccountCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("GlBalance")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<string>("InternalAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MatchStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<decimal>("ToleranceAmount")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("Variance")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BatchId");
+
+                    b.ToTable("TRX_TbReconcileItem", (string)null);
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiTbReconcileLock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("FundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsLocked")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LockedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LockedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("UnlockedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UnlockedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateOnly>("ValueDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FundId");
+
+                    b.HasIndex("ValueDate", "FundId")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("TRX_TbReconcileLock", (string)null);
                 });
 
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiUnitClientPosition", b =>
@@ -7236,6 +8022,16 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("Bank");
                 });
 
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiChartOfAccountMapping", b =>
+                {
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiBank", "CustodianBank")
+                        .WithMany()
+                        .HasForeignKey("CustodianBankId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CustodianBank");
+                });
+
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiClientAmendmentSnapshot", b =>
                 {
                     b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiFundClient", "FundClient")
@@ -7264,6 +8060,24 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("ComputedRiskTier");
 
                     b.Navigation("FundClient");
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiCloseNav", b =>
+                {
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiEodBatchRun", "EodBatchRun")
+                        .WithMany()
+                        .HasForeignKey("EodBatchRunId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiFund", "Fund")
+                        .WithMany()
+                        .HasForeignKey("FundId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("EodBatchRun");
+
+                    b.Navigation("Fund");
                 });
 
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiClosePrice", b =>
@@ -7390,6 +8204,16 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("DistributedIncome");
 
                     b.Navigation("FundClient");
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiEodBatchRun", b =>
+                {
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiFund", "Fund")
+                        .WithMany()
+                        .HasForeignKey("FundId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Fund");
                 });
 
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiExercise", b =>
@@ -7781,6 +8605,43 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("Holding");
                 });
 
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiJournalHeader", b =>
+                {
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiEodBatchRun", "EodBatchRun")
+                        .WithMany()
+                        .HasForeignKey("EodBatchRunId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiFund", "Fund")
+                        .WithMany()
+                        .HasForeignKey("FundId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("EodBatchRun");
+
+                    b.Navigation("Fund");
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiJournalLine", b =>
+                {
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiCurrency", "Currency")
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiJournalHeader", "JournalHeader")
+                        .WithMany("Lines")
+                        .HasForeignKey("JournalHeaderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Currency");
+
+                    b.Navigation("JournalHeader");
+                });
+
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiOrderBondDetail", b =>
                 {
                     b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiFund", "CounterpartFund")
@@ -7861,6 +8722,32 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("InvestmentOrder");
                 });
 
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiPortfolioValuation", b =>
+                {
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiEodBatchRun", "EodBatchRun")
+                        .WithMany()
+                        .HasForeignKey("EodBatchRunId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiFund", "Fund")
+                        .WithMany()
+                        .HasForeignKey("FundId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiInstrument", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("EodBatchRun");
+
+                    b.Navigation("Fund");
+
+                    b.Navigation("Instrument");
+                });
+
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiRegularInstruction", b =>
                 {
                     b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiFundCashAccount", "FundCashAccount")
@@ -7914,6 +8801,47 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .IsRequired();
 
                     b.Navigation("Sector");
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiTbReconcileBatch", b =>
+                {
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiBank", "CustodianBank")
+                        .WithMany()
+                        .HasForeignKey("CustodianBankId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiFund", "Fund")
+                        .WithMany()
+                        .HasForeignKey("FundId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CustodianBank");
+
+                    b.Navigation("Fund");
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiTbReconcileItem", b =>
+                {
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiTbReconcileBatch", "Batch")
+                        .WithMany("Items")
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Batch");
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiTbReconcileLock", b =>
+                {
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiFund", "Fund")
+                        .WithMany()
+                        .HasForeignKey("FundId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Fund");
                 });
 
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiUnitClientPosition", b =>
@@ -8224,6 +9152,11 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("TimeDepositDetail");
                 });
 
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiJournalHeader", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiRegularInstructionProject", b =>
                 {
                     b.Navigation("Instructions");
@@ -8237,6 +9170,11 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiSector", b =>
                 {
                     b.Navigation("SubSectors");
+                });
+
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiTbReconcileBatch", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiUnitReconcileBatch", b =>

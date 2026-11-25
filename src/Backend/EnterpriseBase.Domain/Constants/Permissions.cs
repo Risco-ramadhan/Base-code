@@ -205,6 +205,37 @@ public static class Permissions
         public const string Resolve = "MI.RiskMonitoring.Resolve";
     }
 
+    // =========================================================================
+    // ProductMI Domain Permissions (Fase 4 — Fund Accounting, EOD, NAV & TB)
+    // =========================================================================
+    public static class MiEodNav
+    {
+        public const string View = "MI.EodNav.View";
+        public const string RunEod = "MI.EodNav.RunEod";
+        public const string ReviseVoid = "MI.EodNav.ReviseVoid";
+        public const string ApproveNav = "MI.EodNav.ApproveNav";
+    }
+
+    public static class MiFundJournal
+    {
+        public const string View = "MI.FundJournal.View";
+        public const string ManageMapping = "MI.FundJournal.ManageMapping";
+        public const string Generate = "MI.FundJournal.Generate";
+        public const string Reverse = "MI.FundJournal.Reverse";
+    }
+
+    public static class MiTbReconcile
+    {
+        public const string View = "MI.TbReconcile.View";
+        public const string Import = "MI.TbReconcile.Import";
+        public const string Unlock = "MI.TbReconcile.Unlock";
+    }
+
+    public static class MiReports
+    {
+        public const string View = "MI.Reports.View";
+    }
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(Dashboard.View, "Dashboard", "View Dashboard", "Access main executive dashboard and analytics"),
@@ -311,6 +342,23 @@ public static class Permissions
 
         new(MiRiskMonitoring.View, "MI Exposure & Risk Alerts", "View Exposure & Risk Alerts", "View fund exposure limits, high-risk alerts, and AML transaction alerts", ClientModules.MiCompliance),
         new(MiRiskMonitoring.Manage, "MI Exposure & Risk Alerts", "Manage Exposure Limits", "Configure pre-trade fund exposure limit rules", ClientModules.MiCompliance),
-        new(MiRiskMonitoring.Resolve, "MI Exposure & Risk Alerts", "Resolve High-Risk / AML Alerts", "Clear, suspend, or report high-risk and AML transaction alerts", ClientModules.MiCompliance)
+        new(MiRiskMonitoring.Resolve, "MI Exposure & Risk Alerts", "Resolve High-Risk / AML Alerts", "Clear, suspend, or report high-risk and AML transaction alerts", ClientModules.MiCompliance),
+
+        // ProductMI Fase 4 Permissions (Fund Accounting, EOD, Close NAV, Journals, TB Reconcile & Reports)
+        new(MiEodNav.View, "MI EOD & Close NAV", "View EOD Trails & Close NAV", "View End Day Trails batches, portfolio valuations, and daily Close NAV", ClientModules.MiFundAccounting),
+        new(MiEodNav.RunEod, "MI EOD & Close NAV", "Run End Day Trails", "Execute daily portfolio valuation, NAV calculation, and FCP/journal generation", ClientModules.MiFundAccounting),
+        new(MiEodNav.ReviseVoid, "MI EOD & Close NAV", "Revise / Void EOD Batch", "Void or revise EOD batch runs with automated reversal journals", ClientModules.MiFundAccounting),
+        new(MiEodNav.ApproveNav, "MI EOD & Close NAV", "Approve Close NAV", "Approve daily Close NAV and sync mutual fund price to ClosePrice", ClientModules.MiFundAccounting),
+
+        new(MiFundJournal.View, "MI Fund Journal & COA", "View Fund Journals & COA", "View double-entry fund journals and TB account mappings", ClientModules.MiFundAccounting),
+        new(MiFundJournal.ManageMapping, "MI Fund Journal & COA", "Manage TB Account Mapping", "Configure Custodian-to-Internal GL mappings and dynamic journal schemes", ClientModules.MiFundAccounting),
+        new(MiFundJournal.Generate, "MI Fund Journal & COA", "Generate Fund Journals", "Trigger dynamic double-entry journal posting for UR and portfolio events", ClientModules.MiFundAccounting),
+        new(MiFundJournal.Reverse, "MI Fund Journal & COA", "Reverse Fund Journals", "Post balanced reversal journals for audit corrections", ClientModules.MiFundAccounting),
+
+        new(MiTbReconcile.View, "MI TB Reconcile with BK", "View TB Reconcile", "Inspect Multishare and Non-Multishare TB Reconcile vs Custodian Bank", ClientModules.MiFundAccounting),
+        new(MiTbReconcile.Import, "MI TB Reconcile with BK", "Import & Run TB Reconcile", "Import Custodian TB balances and compare against internal GL with tolerance", ClientModules.MiFundAccounting),
+        new(MiTbReconcile.Unlock, "MI TB Reconcile with BK", "Lock / Unlock TB Period", "Lock or unlock TB Reconcile status per fund and value date", ClientModules.MiFundAccounting),
+
+        new(MiReports.View, "MI Reports & Monitoring", "View MI Reports", "Access Risk Profile Monitoring, Fund Admin PVR, and Accounting Trial Balance reports", ClientModules.MiFundAccounting)
     ];
 }

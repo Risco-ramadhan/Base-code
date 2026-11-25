@@ -15,7 +15,8 @@ public sealed class DatabaseInitializer(
     ILogger<DatabaseInitializer> logger,
     ProductMiSeeder? productMiSeeder = null,
     ProductMiPhase2Seeder? productMiPhase2Seeder = null,
-    ProductMiPhase3Seeder? productMiPhase3Seeder = null)
+    ProductMiPhase3Seeder? productMiPhase3Seeder = null,
+    ProductMiPhase4Seeder? productMiPhase4Seeder = null)
 {
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -56,6 +57,10 @@ public sealed class DatabaseInitializer(
             if (productMiPhase3Seeder is not null)
             {
                 await productMiPhase3Seeder.SeedAsync(menus, roles, cancellationToken);
+            }
+            if (productMiPhase4Seeder is not null)
+            {
+                await productMiPhase4Seeder.SeedAsync(menus, roles, cancellationToken);
             }
         }
     }

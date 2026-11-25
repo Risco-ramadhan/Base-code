@@ -147,6 +147,31 @@ const router = createRouter({
           component: resolveClientView('MiRiskAlertsView.vue', () => import('@/views/mi/MiRiskAlertsView.vue')),
           meta: { title: 'Exposure & Risk Alerts', permission: 'MI.RiskMonitoring.View', module: 'MiCompliance' },
         },
+        // ProductMI Fase 4 Routes (Fund Accounting, EOD, Close NAV, Journals, TB Reconcile & Reports)
+        {
+          path: 'mi/eod-nav',
+          name: 'mi-eod-nav',
+          component: resolveClientView('MiEodNavView.vue', () => import('@/views/mi/MiEodNavView.vue')),
+          meta: { title: 'EOD Trails & Close NAV', permission: 'MI.EodNav.View', module: 'MiFundAccounting' },
+        },
+        {
+          path: 'mi/journals',
+          name: 'mi-journals',
+          component: resolveClientView('MiJournalsView.vue', () => import('@/views/mi/MiJournalsView.vue')),
+          meta: { title: 'Fund Journal & COA', permission: 'MI.FundJournal.View', module: 'MiFundAccounting' },
+        },
+        {
+          path: 'mi/tb-reconcile',
+          name: 'mi-tb-reconcile',
+          component: resolveClientView('MiTbReconcileView.vue', () => import('@/views/mi/MiTbReconcileView.vue')),
+          meta: { title: 'TB Reconcile with BK', permission: 'MI.TbReconcile.View', module: 'MiFundAccounting' },
+        },
+        {
+          path: 'mi/reports',
+          name: 'mi-reports',
+          component: resolveClientView('MiReportsView.vue', () => import('@/views/mi/MiReportsView.vue')),
+          meta: { title: 'MI Reports & Monitoring', permission: 'MI.Reports.View', module: 'MiFundAccounting' },
+        },
         {
           path: 'forbidden',
           name: 'forbidden',
