@@ -73,6 +73,12 @@ const router = createRouter({
           meta: { title: 'Career Movements', permission: 'Hris.Movements.View', module: 'HrisCore' },
         },
         {
+          path: 'hris/position-hierarchy',
+          name: 'hris-position-hierarchy',
+          component: resolveClientView('PositionHierarchyView.vue', () => import('@/views/hris/PositionHierarchyView.vue')),
+          meta: { title: 'Position Hierarchy', permission: 'Hris.JobPosition.View', module: 'HrisCore' },
+        },
+        {
           path: 'hris/time-setup',
           name: 'hris-time-setup',
           component: resolveClientView('TimeLeaveSetupView.vue', () => import('@/views/hris/TimeLeaveSetupView.vue')),

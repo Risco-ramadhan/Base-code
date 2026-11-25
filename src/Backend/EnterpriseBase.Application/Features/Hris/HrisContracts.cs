@@ -94,6 +94,57 @@ public sealed record JobPositionOverviewDto(
     IReadOnlyList<GradeDto> Grades,
     IReadOnlyList<PositionDto> Positions);
 
+public sealed record GetPositionHierarchyQuery(Guid? CompanyId = null, Guid? DepartmentId = null) : IQuery<PositionHierarchyOverviewDto>;
+
+public sealed record UpdatePositionHierarchyParentCommand(
+    Guid PositionId,
+    Guid? NewParentPositionId,
+    DateTime EffectiveDate) : ICommand<PositionDto>;
+
+public sealed record PositionOccupantDto(
+    Guid EmployeeId,
+    string EmployeeNo,
+    string FullName,
+    string? EmploymentType,
+    DateTime JoinDate);
+
+public sealed record PositionHierarchyNodeDto(
+    Guid Id,
+    Guid CompanyId,
+    string CompanyName,
+    Guid? DepartmentId,
+    string? DepartmentName,
+    string Code,
+    string Name,
+    string JobTitle,
+    string GradeCode,
+    string GradeName,
+    int GradeLevel,
+    Guid? ParentPositionId,
+    int BudgetHeadcount,
+    int FilledHeadcount,
+    bool IsActive,
+    IReadOnlyList<PositionOccupantDto> Occupants,
+    IReadOnlyList<PositionHierarchyNodeDto> Children);
+
+public sealed record PositionHierarchyHistoryDto(
+    Guid Id,
+    string PositionCode,
+    string PositionName,
+    string ParentPositionCode,
+    string ParentPositionName,
+    DateTime StartDate,
+    DateTime? EndDate,
+    bool IsActive);
+
+public sealed record PositionHierarchyOverviewDto(
+    IReadOnlyList<PositionHierarchyNodeDto> Roots,
+    int TotalPositions,
+    int TotalBudgetHeadcount,
+    int TotalFilledHeadcount,
+    int VacantSlots,
+    IReadOnlyList<PositionHierarchyHistoryDto> RecentHistories);
+
 // =========================================================================
 // 4. EMPLOYEE 360 CORE & EMPLOYMENT
 // =========================================================================

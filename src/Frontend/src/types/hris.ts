@@ -164,6 +164,54 @@ export interface JobPositionOverview {
   positions: PositionDto[]
 }
 
+export interface PositionOccupant {
+  employeeId: string
+  employeeNo: string
+  fullName: string
+  employmentType?: string | null
+  joinDate: string
+}
+
+export interface PositionHierarchyNode {
+  id: string
+  companyId: string
+  companyName: string
+  departmentId?: string | null
+  departmentName?: string | null
+  code: string
+  name: string
+  jobTitle: string
+  gradeCode: string
+  gradeName: string
+  gradeLevel: number
+  parentPositionId?: string | null
+  budgetHeadcount: number
+  filledHeadcount: number
+  isActive: boolean
+  occupants: PositionOccupant[]
+  children: PositionHierarchyNode[]
+}
+
+export interface PositionHierarchyHistory {
+  id: string
+  positionCode: string
+  positionName: string
+  parentPositionCode: string
+  parentPositionName: string
+  startDate: string
+  endDate?: string | null
+  isActive: boolean
+}
+
+export interface PositionHierarchyOverview {
+  roots: PositionHierarchyNode[]
+  totalPositions: number
+  totalBudgetHeadcount: number
+  totalFilledHeadcount: number
+  vacantSlots: number
+  recentHistories: PositionHierarchyHistory[]
+}
+
 export interface EmployeeListItem {
   id: string
   companyId: string

@@ -136,6 +136,55 @@ public sealed class HrisCoreTests
         Assert.Equal(pendingMov.ToDepartmentId, updatedEmp360.ActiveEmployment.DepartmentId);
     }
 
+    [Fact]
+    public async Task PositionHierarchy_ShouldBuildTreeWithOccupants_RejectCircularParent_AndTrackHistory()
+    {
+        var (conn, db, user, orgHandlers, _) = await CreateHarnessAsync();
+        await using var _ = conn;
+        await using var __ = db;
+
+        var admin = await db.Users.FirstAsync(u => u.Username == "ops.admin");
+        user.SwitchTo(admin);
+
+        // 1. Load multi-company hierarchy tree
+        var overview = await orgHandlers.HandleAsync(new GetPositionHierarchyQuery());
+        Assert.Equal(4, overview.TotalPositions);
+        Assert.Equal(2, overview.Roots.Count); // POS-HQ-001 (HR Mgr) & POS-TECH-001 (VP Eng)
+        Assert.True(overview.RecentHistories.Count >= 2);
+
+        var vpNode = overview.Roots.First(r => r.Code == "POS-TECH-001");
+        Assert.Single(vpNode.Occupants);
+        Assert.Equal("Risco Ramadhan", vpNode.Occupants[0].FullName);
+        Assert.Single(vpNode.Children);
+        Assert.Equal("POS-TECH-002", vpNode.Children[0].Code);
+        Assert.Equal("Ayu Pratiwi", vpNode.Children[0].Occupants[0].FullName);
+
+        // 2. Circular reference guard: VP Eng cannot report under Senior SWE (its direct child)
+        var srSweId = vpNode.Children[0].Id;
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            orgHandlers.HandleAsync(new UpdatePositionHierarchyParentCommand(vpNode.Id, srSweId, DateTime.UtcNow.Date)));
+
+        // 3. Valid reparenting: Create a new Tech Lead position under VP Eng, then reparent Sr SWE under Tech Lead
+        var tech = await db.HrisCompanies.FirstAsync(c => c.Code == "MTR-TECH");
+        var deptEng = await db.HrisDepartments.FirstAsync(d => d.Code == "DEPT-ENG");
+        var jobSe = await db.HrisJobs.FirstAsync(j => j.Code == "JOB-SR-SWE");
+        var g4 = await db.HrisGrades.FirstAsync(g => g.Code == "G4");
+
+        var leadPos = await orgHandlers.HandleAsync(new CreatePositionCommand(
+            tech.Id, deptEng.Id, "POS-TECH-LEAD", "Engineering Tech Lead", jobSe.Id, g4.Id, vpNode.Id, 2));
+
+        var updatedSrSwe = await orgHandlers.HandleAsync(new UpdatePositionHierarchyParentCommand(
+            srSweId, leadPos.Id, new DateTime(2026, 11, 24)));
+        Assert.Equal(leadPos.Id, updatedSrSwe.ParentPositionId);
+
+        var refreshed = await orgHandlers.HandleAsync(new GetPositionHierarchyQuery(CompanyId: tech.Id));
+        var refreshedVp = refreshed.Roots.Single();
+        Assert.Equal("POS-TECH-LEAD", refreshedVp.Children.Single().Code);
+        Assert.Equal("POS-TECH-002", refreshedVp.Children.Single().Children.Single().Code);
+        Assert.Contains(refreshed.RecentHistories, h => h.PositionCode == "POS-TECH-002" && !h.IsActive);
+        Assert.Contains(refreshed.RecentHistories, h => h.PositionCode == "POS-TECH-002" && h.IsActive && h.ParentPositionCode == "POS-TECH-LEAD");
+    }
+
     private sealed class FakeUser : ICurrentUserService
     {
         public Guid? UserId { get; private set; }

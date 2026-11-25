@@ -114,6 +114,28 @@ public sealed class HrisJobsController(IDispatcher dispatcher) : ControllerBase
     [HasPermission(Permissions.Hris.JobManage)]
     public async Task<ActionResult<ApiResponse<PositionDto>>> CreatePosition([FromBody] CreatePositionCommand cmd, CancellationToken ct)
         => StatusCode(201, ApiResponse<PositionDto>.Ok(await dispatcher.SendAsync<CreatePositionCommand, PositionDto>(cmd, ct), "Position created."));
+
+    [HttpGet("hierarchy")]
+    [HasPermission(Permissions.Hris.JobView)]
+    public async Task<ActionResult<ApiResponse<PositionHierarchyOverviewDto>>> GetHierarchy(
+        [FromQuery] Guid? companyId = null,
+        [FromQuery] Guid? departmentId = null,
+        CancellationToken ct = default)
+        => Ok(ApiResponse<PositionHierarchyOverviewDto>.Ok(
+            await dispatcher.QueryAsync<GetPositionHierarchyQuery, PositionHierarchyOverviewDto>(new GetPositionHierarchyQuery(companyId, departmentId), ct)));
+
+    [HttpPut("positions/{id:guid}/parent")]
+    [HasPermission(Permissions.Hris.JobManage)]
+    public async Task<ActionResult<ApiResponse<PositionDto>>> UpdatePositionParent(
+        Guid id,
+        [FromBody] UpdateParentRequest req,
+        CancellationToken ct)
+        => Ok(ApiResponse<PositionDto>.Ok(
+            await dispatcher.SendAsync<UpdatePositionHierarchyParentCommand, PositionDto>(
+                new UpdatePositionHierarchyParentCommand(id, req.NewParentPositionId, req.EffectiveDate), ct),
+            "Position reporting line updated."));
+
+    public sealed record UpdateParentRequest(Guid? NewParentPositionId, DateTime EffectiveDate);
 }
 
 [ApiController]

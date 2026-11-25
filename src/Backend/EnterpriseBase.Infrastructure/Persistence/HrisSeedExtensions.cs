@@ -48,6 +48,13 @@ internal static class HrisSeedExtensions
                 PermissionCode = Permissions.Hris.MovementsView, RequiredModule = ClientModules.HrisCore,
                 BadgeText = "2-STEP", BadgeColor = "success", SortOrder = 14, IsVisible = true, IsSystemMenu = true,
                 RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HR_POSITION_HIERARCHY", Title = "Position Hierarchy",
+                SectionTitle = "HRIS CORE", Icon = "mdi-sitemap-outline", RoutePath = "/hris/position-hierarchy",
+                PermissionCode = Permissions.Hris.JobView, RequiredModule = ClientModules.HrisCore,
+                BadgeText = "CHART", BadgeColor = "info", SortOrder = 15, IsVisible = true, IsSystemMenu = true
             }
         };
 
@@ -106,6 +113,27 @@ internal static class HrisSeedExtensions
                     StepName = "Director / Executive Approval", ApproverRoleId = roles["SUPER_ADMIN"].Id, IsMandatory = true
                 });
             await db.SaveChangesAsync(ct);
+        }
+
+        // 2B. Idempotent backfill for MST_PositionHierarchy from existing ParentPositionId links
+        if (!await db.HrisPositionHierarchies.IgnoreQueryFilters().AnyAsync(ct))
+        {
+            var linkedPositions = await db.HrisPositions.Where(p => p.ParentPositionId != null).ToListAsync(ct);
+            if (linkedPositions.Count > 0)
+            {
+                foreach (var lp in linkedPositions)
+                {
+                    db.HrisPositionHierarchies.Add(new HrisPositionHierarchy
+                    {
+                        Id = Guid.NewGuid(),
+                        PositionId = lp.Id,
+                        ParentPositionId = lp.ParentPositionId!.Value,
+                        StartDate = new DateTime(2025, 1, 1),
+                        IsActive = true
+                    });
+                }
+                await db.SaveChangesAsync(ct);
+            }
         }
 
         // 3. Seed Reference Data (Indonesian standard)
@@ -255,6 +283,9 @@ internal static class HrisSeedExtensions
         var posHrMgr = new HrisPosition { Id = Guid.NewGuid(), CompanyId = compHq.Id, DepartmentId = deptHr.Id, Code = "POS-HQ-001", Name = "HR Operations Manager", JobId = jobHrm.Id, GradeId = g4.Id, BudgetHeadcount = 2 };
         var posHrAna = new HrisPosition { Id = Guid.NewGuid(), CompanyId = compHq.Id, DepartmentId = deptHr.Id, Code = "POS-HQ-002", Name = "HR & Business Analyst", JobId = jobBa.Id, GradeId = g2.Id, ParentPositionId = posHrMgr.Id, BudgetHeadcount = 4 };
         db.HrisPositions.AddRange(posVp, posSrSwe, posHrMgr, posHrAna);
+        db.HrisPositionHierarchies.AddRange(
+            new HrisPositionHierarchy { Id = Guid.NewGuid(), PositionId = posSrSwe.Id, ParentPositionId = posVp.Id, StartDate = new DateTime(2025, 1, 1), IsActive = true },
+            new HrisPositionHierarchy { Id = Guid.NewGuid(), PositionId = posHrAna.Id, ParentPositionId = posHrMgr.Id, StartDate = new DateTime(2025, 1, 1), IsActive = true });
 
         // 6. Seed 4 Multi-Company Employees with full 360° profiles & ESS links
         var uSuper = await db.Users.FirstOrDefaultAsync(u => u.IsSystemUser, ct);

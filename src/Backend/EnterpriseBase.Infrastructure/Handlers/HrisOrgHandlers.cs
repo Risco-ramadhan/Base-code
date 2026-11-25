@@ -23,7 +23,9 @@ public sealed class HrisOrgHandlers(AppDbContext dbContext) :
     ICommandHandler<CreateJobCommand, JobDto>,
     ICommandHandler<CreateGradeCommand, GradeDto>,
     ICommandHandler<CreateGradeStepCommand, GradeStepDto>,
-    ICommandHandler<CreatePositionCommand, PositionDto>
+    ICommandHandler<CreatePositionCommand, PositionDto>,
+    IQueryHandler<GetPositionHierarchyQuery, PositionHierarchyOverviewDto>,
+    ICommandHandler<UpdatePositionHierarchyParentCommand, PositionDto>
 {
     public async Task<HrisLookupsDto> HandleAsync(GetHrisLookupsQuery query, CancellationToken ct = default)
     {
@@ -383,7 +385,195 @@ public sealed class HrisOrgHandlers(AppDbContext dbContext) :
             BudgetHeadcount = command.BudgetHeadcount > 0 ? command.BudgetHeadcount : 1
         };
         dbContext.HrisPositions.Add(entity);
+        if (entity.ParentPositionId.HasValue)
+        {
+            dbContext.HrisPositionHierarchies.Add(new HrisPositionHierarchy
+            {
+                Id = Guid.NewGuid(),
+                PositionId = entity.Id,
+                ParentPositionId = entity.ParentPositionId.Value,
+                StartDate = DateTime.UtcNow.Date,
+                IsActive = true
+            });
+        }
         await dbContext.SaveChangesAsync(ct);
         return new PositionDto(entity.Id, company.Id, company.Name, entity.DepartmentId, null, entity.Code, entity.Name, job.Id, job.Title, grade.Id, grade.Code, grade.Name, entity.ParentPositionId, null, entity.BudgetHeadcount, 0, entity.IsActive);
+    }
+
+    public async Task<PositionHierarchyOverviewDto> HandleAsync(GetPositionHierarchyQuery query, CancellationToken ct = default)
+    {
+        var posQ = dbContext.HrisPositions.AsNoTracking()
+            .Include(p => p.Company)
+            .Include(p => p.Department)
+            .Include(p => p.Job)
+            .Include(p => p.Grade)
+            .AsQueryable();
+
+        if (query.CompanyId.HasValue) posQ = posQ.Where(p => p.CompanyId == query.CompanyId.Value);
+        if (query.DepartmentId.HasValue) posQ = posQ.Where(p => p.DepartmentId == query.DepartmentId.Value);
+
+        var positions = await posQ
+            .OrderBy(p => p.Company.Code)
+            .ThenByDescending(p => p.Grade.Level)
+            .ThenBy(p => p.Code)
+            .ToListAsync(ct);
+
+        var posIds = positions.Select(p => p.Id).ToHashSet();
+
+        var activeEmployments = await dbContext.HrisEmployments.AsNoTracking()
+            .Include(e => e.Employee)
+            .Include(e => e.EmploymentType)
+            .Where(e => e.IsPrimary && e.ResignDate == null && posIds.Contains(e.PositionId) && e.Employee.IsActive)
+            .OrderBy(e => e.Employee.EmployeeNo)
+            .ToListAsync(ct);
+
+        var occupantsByPos = activeEmployments
+            .GroupBy(e => e.PositionId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<PositionOccupantDto>)g.Select(e => new PositionOccupantDto(
+                    e.EmployeeId,
+                    e.Employee.EmployeeNo,
+                    e.Employee.FullName,
+                    e.EmploymentType?.Name,
+                    e.JoinDate)).ToList());
+
+        var childrenByParent = positions
+            .Where(p => p.ParentPositionId.HasValue && posIds.Contains(p.ParentPositionId.Value))
+            .GroupBy(p => p.ParentPositionId!.Value)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(c => c.Grade.Level).ThenBy(c => c.Code).ToList());
+
+        var visited = new HashSet<Guid>();
+        PositionHierarchyNodeDto BuildNode(HrisPosition p)
+        {
+            if (!visited.Add(p.Id))
+            {
+                return new PositionHierarchyNodeDto(
+                    p.Id, p.CompanyId, p.Company.Name, p.DepartmentId, p.Department?.Name,
+                    p.Code, p.Name, p.Job.Title, p.Grade.Code, p.Grade.Name, p.Grade.Level,
+                    p.ParentPositionId, p.BudgetHeadcount,
+                    occupantsByPos.GetValueOrDefault(p.Id)?.Count ?? 0, p.IsActive,
+                    occupantsByPos.GetValueOrDefault(p.Id) ?? [], []);
+            }
+
+            var occ = occupantsByPos.GetValueOrDefault(p.Id) ?? [];
+            var childEntities = childrenByParent.GetValueOrDefault(p.Id) ?? [];
+            var childNodes = childEntities.Select(BuildNode).ToList();
+
+            return new PositionHierarchyNodeDto(
+                p.Id, p.CompanyId, p.Company.Name, p.DepartmentId, p.Department?.Name,
+                p.Code, p.Name, p.Job.Title, p.Grade.Code, p.Grade.Name, p.Grade.Level,
+                p.ParentPositionId, p.BudgetHeadcount, occ.Count, p.IsActive, occ, childNodes);
+        }
+
+        var roots = positions
+            .Where(p => !p.ParentPositionId.HasValue || !posIds.Contains(p.ParentPositionId.Value))
+            .OrderBy(p => p.Company.Code)
+            .ThenByDescending(p => p.Grade.Level)
+            .ThenBy(p => p.Code)
+            .Select(BuildNode)
+            .ToList();
+
+        var histQ = dbContext.HrisPositionHierarchies.AsNoTracking()
+            .Include(h => h.Position)
+            .Include(h => h.ParentPosition)
+            .AsQueryable();
+        if (query.CompanyId.HasValue)
+            histQ = histQ.Where(h => h.Position.CompanyId == query.CompanyId.Value);
+
+        var histories = await histQ
+            .OrderByDescending(h => h.IsActive)
+            .ThenByDescending(h => h.StartDate)
+            .Take(30)
+            .Select(h => new PositionHierarchyHistoryDto(
+                h.Id, h.Position.Code, h.Position.Name,
+                h.ParentPosition.Code, h.ParentPosition.Name,
+                h.StartDate, h.EndDate, h.IsActive))
+            .ToListAsync(ct);
+
+        var totalBudget = positions.Sum(p => p.BudgetHeadcount);
+        var totalFilled = positions.Sum(p => occupantsByPos.GetValueOrDefault(p.Id)?.Count ?? 0);
+        var vacant = Math.Max(0, totalBudget - totalFilled);
+
+        return new PositionHierarchyOverviewDto(
+            roots,
+            positions.Count,
+            totalBudget,
+            totalFilled,
+            vacant,
+            histories);
+    }
+
+    public async Task<PositionDto> HandleAsync(UpdatePositionHierarchyParentCommand command, CancellationToken ct = default)
+    {
+        var position = await dbContext.HrisPositions
+            .Include(p => p.Company).Include(p => p.Department).Include(p => p.Job).Include(p => p.Grade)
+            .FirstOrDefaultAsync(p => p.Id == command.PositionId, ct)
+            ?? throw new NotFoundException("Position not found.");
+
+        HrisPosition? newParent = null;
+        if (command.NewParentPositionId.HasValue)
+        {
+            if (command.NewParentPositionId.Value == position.Id)
+                throw new ValidationException("A position cannot report to itself.");
+
+            newParent = await dbContext.HrisPositions.FirstOrDefaultAsync(p => p.Id == command.NewParentPositionId.Value, ct)
+                ?? throw new NotFoundException("Target parent position not found.");
+
+            if (newParent.CompanyId != position.CompanyId)
+                throw new ValidationException("Parent position must belong to the same company.");
+
+            // Circular reference guard: walk ancestors of newParent
+            var parentMap = await dbContext.HrisPositions.AsNoTracking()
+                .Where(p => p.CompanyId == position.CompanyId)
+                .ToDictionaryAsync(p => p.Id, p => p.ParentPositionId, ct);
+
+            Guid? cursor = newParent.Id;
+            var guard = 0;
+            while (cursor.HasValue && guard++ < 100)
+            {
+                if (cursor.Value == position.Id)
+                    throw new ConflictException($"Circular position hierarchy detected: '{newParent.Name}' already reports under '{position.Name}'.");
+                cursor = parentMap.GetValueOrDefault(cursor.Value);
+            }
+        }
+
+        var effDate = command.EffectiveDate.Date;
+
+        // Close any active hierarchy history rows
+        var activeRows = await dbContext.HrisPositionHierarchies
+            .Where(h => h.PositionId == position.Id && h.IsActive)
+            .ToListAsync(ct);
+        foreach (var row in activeRows)
+        {
+            row.EndDate = effDate.AddDays(-1) < row.StartDate ? row.StartDate : effDate.AddDays(-1);
+            row.IsActive = false;
+        }
+
+        position.ParentPositionId = newParent?.Id;
+
+        if (newParent is not null)
+        {
+            dbContext.HrisPositionHierarchies.Add(new HrisPositionHierarchy
+            {
+                Id = Guid.NewGuid(),
+                PositionId = position.Id,
+                ParentPositionId = newParent.Id,
+                StartDate = effDate,
+                IsActive = true
+            });
+        }
+
+        await dbContext.SaveChangesAsync(ct);
+
+        var filled = await dbContext.HrisEmployments.AsNoTracking()
+            .CountAsync(e => e.IsPrimary && e.ResignDate == null && e.PositionId == position.Id, ct);
+
+        return new PositionDto(
+            position.Id, position.CompanyId, position.Company.Name, position.DepartmentId, position.Department?.Name,
+            position.Code, position.Name, position.JobId, position.Job.Title, position.GradeId, position.Grade.Code, position.Grade.Name,
+            position.ParentPositionId, newParent?.Name, position.BudgetHeadcount, filled, position.IsActive);
     }
 }

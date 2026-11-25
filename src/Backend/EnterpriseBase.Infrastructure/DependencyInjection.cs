@@ -141,6 +141,8 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler<CreateGradeCommand, GradeDto>>(sp => sp.GetRequiredService<HrisOrgHandlers>());
         services.AddScoped<ICommandHandler<CreateGradeStepCommand, GradeStepDto>>(sp => sp.GetRequiredService<HrisOrgHandlers>());
         services.AddScoped<ICommandHandler<CreatePositionCommand, PositionDto>>(sp => sp.GetRequiredService<HrisOrgHandlers>());
+        services.AddScoped<IQueryHandler<GetPositionHierarchyQuery, PositionHierarchyOverviewDto>>(sp => sp.GetRequiredService<HrisOrgHandlers>());
+        services.AddScoped<ICommandHandler<UpdatePositionHierarchyParentCommand, PositionDto>>(sp => sp.GetRequiredService<HrisOrgHandlers>());
 
         services.AddScoped<HrisEmployeeHandlers>();
         services.AddScoped<IQueryHandler<GetEmployeesQuery, PagedResponse<EmployeeListItemDto>>>(sp => sp.GetRequiredService<HrisEmployeeHandlers>());
