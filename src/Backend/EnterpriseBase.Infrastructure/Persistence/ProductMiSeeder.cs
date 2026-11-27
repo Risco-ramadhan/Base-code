@@ -11,37 +11,12 @@ public sealed class ProductMiSeeder(AppDbContext dbContext, ILogger<ProductMiSee
     public async Task SeedAsync(List<AppMenu> menus, Dictionary<string, AppRole> roles, CancellationToken ct = default)
     {
         await SeedProductMiMenusAndApprovalRulesAsync(menus, roles, ct);
+        await SeedMasterValuesIfMissingAsync(ct);
 
         // Seed domain master & sample records once (idempotent check on MST_Currency)
         if (await dbContext.MiCurrencies.AnyAsync(ct))
         {
-            var legacyFunds = await dbContext.MiFunds.Where(f => f.UnitDecimalPlaces == 0).ToListAsync(ct);
-            if (legacyFunds.Count > 0)
-            {
-                foreach (var f in legacyFunds)
-                {
-                    f.FundCategory ??= "OpenEnd";
-                    f.FundTypeInternal ??= "Retail";
-                    f.AllowSwitching = true;
-                    f.NeedRecon = true;
-                    f.DefaultRedemptionPaymentDays = 2;
-                    f.UnitDecimalPlaces = 4;
-                    f.NavRoundingMode = MiRoundingMode.HalfUp;
-                    f.UnitRoundingMode = MiRoundingMode.RoundDown;
-                    f.MinInitialSubscription = 100_000m;
-                    f.MinSubsequentSubscription = 100_000m;
-                    f.MinRedemptionAmount = 100_000m;
-                    f.MinRemainingBalanceUnits = 100m;
-                    f.MinRemainingBalanceAmount = 100_000m;
-                    f.MinSwitchOutAmount = 100_000m;
-                    f.MinSwitchInAmount = 100_000m;
-                    if (f.DefaultSubscriptionFeePct == 0m) f.DefaultSubscriptionFeePct = Math.Min(1.0m, f.MaxSubscriptionFeePct > 0 ? f.MaxSubscriptionFeePct : 1.0m);
-                    if (f.DefaultRedemptionFeePct == 0m) f.DefaultRedemptionFeePct = Math.Min(0.5m, f.MaxRedemptionFeePct > 0 ? f.MaxRedemptionFeePct : 0.5m);
-                    if (f.DefaultSwitchingFeePct == 0m) f.DefaultSwitchingFeePct = Math.Min(0.5m, f.MaxSwitchingFeePct > 0 ? f.MaxSwitchingFeePct : 0.5m);
-                }
-                await dbContext.SaveChangesAsync(ct);
-                logger.LogInformation("Backfilled complex Fund defaults (T+2, thresholds, rounding) for {Count} existing funds.", legacyFunds.Count);
-            }
+            await BackfillLegacyMasterDataDefaultsAsync(ct);
             return;
         }
 
@@ -596,6 +571,23 @@ public sealed class ProductMiSeeder(AppDbContext dbContext, ILogger<ProductMiSee
             new()
             {
                 Id = Guid.NewGuid(),
+                Code = "MI_MASTER_VALUE",
+                Title = "Master Value",
+                SectionTitle = "MI MASTER DATA",
+                Icon = "mdi-tag-multiple-outline",
+                RoutePath = "/mi/master-values",
+                PermissionCode = Permissions.MiReference.View,
+                RequiredModule = ClientModules.MiMasterData,
+                BadgeText = "LOOKUP",
+                BadgeColor = "info",
+                SortOrder = 95,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
                 Code = "MI_REFERENCE",
                 Title = "Reference & Banks",
                 SectionTitle = "MI MASTER DATA",
@@ -743,6 +735,202 @@ public sealed class ProductMiSeeder(AppDbContext dbContext, ILogger<ProductMiSee
                 }
             }
             await dbContext.SaveChangesAsync(ct);
+        }
+    }
+
+    private async Task SeedMasterValuesIfMissingAsync(CancellationToken ct)
+    {
+        if (await dbContext.MiMasterValues.AnyAsync(ct)) return;
+
+        var now = DateTime.UtcNow;
+        var seq = 1;
+        MiMasterValue Mv(string type, string code, string descOne, string? descTwo = null, int priority = 1, decimal? score = null, bool isHighRisk = false) => new()
+        {
+            Id = Guid.NewGuid(),
+            DocumentNumber = $"MVL-SEED-{seq++:0000}",
+            TypeCode = type,
+            Code = code,
+            DescOne = descOne,
+            DescTwo = descTwo,
+            Priority = priority,
+            Score = score,
+            IsHighRisk = isHighRisk,
+            IsActive = true,
+            ApprovalStatus = ApprovalStatus.Approved,
+            SubmittedAt = now,
+            SubmittedBy = "SYSTEM",
+            FinalizedAt = now,
+            FinalizedBy = "SYSTEM",
+            StatusRemarks = "Seeded baseline ProductMI Master Value catalog."
+        };
+
+        var items = new List<MiMasterValue>
+        {
+            // COUNTRY (with FATF High-Risk flag & AML Score)
+            Mv("COUNTRY", "ID", "Indonesia", "IDN", 1, 1.0m, false),
+            Mv("COUNTRY", "SG", "Singapore", "SGP", 2, 1.0m, false),
+            Mv("COUNTRY", "US", "United States", "USA", 3, 1.5m, false),
+            Mv("COUNTRY", "JP", "Japan", "JPN", 4, 1.0m, false),
+            Mv("COUNTRY", "GB", "United Kingdom", "GBR", 5, 1.0m, false),
+            Mv("COUNTRY", "HK", "Hong Kong", "HKG", 6, 1.5m, false),
+            Mv("COUNTRY", "MY", "Malaysia", "MYS", 7, 1.5m, false),
+            Mv("COUNTRY", "KP", "North Korea (DPRK)", "PRK", 98, 5.0m, true),
+            Mv("COUNTRY", "IR", "Iran", "IRN", 99, 5.0m, true),
+
+            // BOND_RATING (PEFINDO / S&P Priority 1=AAA .. 4=AA- per Freedcamp)
+            Mv("BOND_RATING", "AAA", "idAAA / AAA (Prime)", "Highest Credit Quality", 1, 1.0m, false),
+            Mv("BOND_RATING", "AA+", "idAA+ / AA+ (High Grade)", "Very Strong Capacity", 2, 1.5m, false),
+            Mv("BOND_RATING", "AA", "idAA / AA (High Grade)", "Strong Capacity", 3, 2.0m, false),
+            Mv("BOND_RATING", "AA-", "idAA- / AA- (High Grade)", "Strong Capacity (-)", 4, 2.5m, false),
+            Mv("BOND_RATING", "A+", "idA+ / A+ (Upper Medium)", "Adequate Capacity (+)", 5, 3.0m, false),
+            Mv("BOND_RATING", "A", "idA / A (Upper Medium)", "Adequate Capacity", 6, 3.5m, false),
+            Mv("BOND_RATING", "BBB", "idBBB / BBB (Investment Grade)", "Moderate Credit Risk", 7, 4.0m, false),
+            Mv("BOND_RATING", "BB", "idBB / BB (Non-Investment)", "Speculative Grade", 8, 5.0m, true),
+
+            // KYC_RISK_PROFILE
+            Mv("KYC_RISK_PROFILE", "LOW", "Low Risk", "Standard CDD", 1, 1.0m, false),
+            Mv("KYC_RISK_PROFILE", "MEDIUM", "Medium Risk", "Standard / Periodic CDD", 2, 2.5m, false),
+            Mv("KYC_RISK_PROFILE", "HIGH", "High Risk", "Enhanced Due Diligence (EDD)", 3, 5.0m, true),
+
+            // OCCUPATION
+            Mv("OCCUPATION", "PRIVATE_EMP", "Karyawan Swasta", "Private Employee", 1, 1.0m, false),
+            Mv("OCCUPATION", "CIVIL_SERVANT", "PNS / ASN / BUMN", "Government / SOE Employee", 2, 2.0m, false),
+            Mv("OCCUPATION", "ENTREPRENEUR", "Wiraswasta / Pengusaha", "Business Owner", 3, 2.5m, false),
+            Mv("OCCUPATION", "PROFESSIONAL", "Profesional (Dokter/Pengacara/Akuntan)", "Licensed Professional", 4, 2.0m, false),
+            Mv("OCCUPATION", "PEP_OFFICIAL", "Pejabat Negara / Politik (PEP)", "Politically Exposed Person", 5, 5.0m, true),
+
+            // SOURCE_OF_FUND
+            Mv("SOURCE_OF_FUND", "SALARY", "Gaji / Penghasilan Rutin", "Employment Salary", 1, 1.0m, false),
+            Mv("SOURCE_OF_FUND", "BUSINESS_PROFIT", "Hasil Usaha / Dividen", "Business Operating Profit", 2, 2.0m, false),
+            Mv("SOURCE_OF_FUND", "INVESTMENT", "Hasil Investasi", "Investment Proceeds", 3, 1.5m, false),
+            Mv("SOURCE_OF_FUND", "INHERITANCE", "Warisan / Hibah", "Inheritance / Grant", 4, 2.5m, false),
+            Mv("SOURCE_OF_FUND", "CASH_INTENSIVE", "Transaksi Tunai Intensif", "High-Risk Cash Intensive", 5, 4.5m, true),
+
+            // INVESTMENT_OBJECTIVE
+            Mv("INVESTMENT_OBJECTIVE", "GROWTH", "Pertumbuhan Modal (Capital Growth)", "Long-Term Appreciation", 1, 1.0m, false),
+            Mv("INVESTMENT_OBJECTIVE", "INCOME", "Pendapatan Berkala (Income)", "Dividend / Coupon Yield", 2, 1.0m, false),
+            Mv("INVESTMENT_OBJECTIVE", "LIQUIDITY", "Likuiditas & Keamanan Dana", "Capital Preservation", 3, 1.0m, false),
+            Mv("INVESTMENT_OBJECTIVE", "SPECULATION", "Spekulasi / Trading Jangka Pendek", "Short-Term Trading", 4, 3.0m, false),
+
+            // LINE_OF_BUSINESS
+            Mv("LINE_OF_BUSINESS", "FINANCE", "Jasa Keuangan & Perbankan", "Financial Services", 1, 1.5m, false),
+            Mv("LINE_OF_BUSINESS", "MANUFACTURING", "Manufaktur & Industri", "Manufacturing", 2, 1.5m, false),
+            Mv("LINE_OF_BUSINESS", "TECHNOLOGY", "Teknologi Informasi & Telekomunikasi", "Technology & Telco", 3, 1.5m, false),
+            Mv("LINE_OF_BUSINESS", "MINING_OIL", "Pertambangan, Migas & Komoditas", "Extractive Industries", 4, 3.5m, true),
+
+            // COMPANY_TYPE & CHARACTERISTIC
+            Mv("COMPANY_TYPE", "PT", "Perseroan Terbatas (PT)", "Limited Liability Company", 1, 1.0m, false),
+            Mv("COMPANY_TYPE", "PT_TBK", "PT Terbuka (Tbk)", "Public Listed Company", 2, 1.0m, false),
+            Mv("COMPANY_TYPE", "YAYASAN", "Yayasan / Dana Pensiun", "Foundation / Pension Fund", 3, 2.0m, false),
+            Mv("COMPANY_TYPE", "OFFSHORE_SPV", "Offshore Trust / SPV", "Special Purpose Vehicle", 4, 4.5m, true),
+
+            Mv("CHARACTERISTIC", "PRIVATE_CORP", "Swasta Nasional", "Domestic Private", 1, 1.0m, false),
+            Mv("CHARACTERISTIC", "BUMN", "BUMN / BUMD", "State-Owned Enterprise", 2, 1.0m, false),
+            Mv("CHARACTERISTIC", "FOREIGN_PMA", "PMA / Multinasional", "Foreign Direct Investment", 3, 2.0m, false),
+
+            // RELIGION, MARITAL_STATUS, EDUCATION, FUND_CATEGORY
+            Mv("RELIGION", "ISLAM", "Islam", null, 1, null, false),
+            Mv("RELIGION", "KRISTEN", "Kristen Protestan", null, 2, null, false),
+            Mv("RELIGION", "KATOLIK", "Katolik", null, 3, null, false),
+            Mv("RELIGION", "HINDU", "Hindu", null, 4, null, false),
+            Mv("RELIGION", "BUDDHA", "Buddha", null, 5, null, false),
+
+            Mv("MARITAL_STATUS", "SINGLE", "Belum Menikah", "Single", 1, null, false),
+            Mv("MARITAL_STATUS", "MARRIED", "Menikah", "Married", 2, null, false),
+            Mv("MARITAL_STATUS", "DIVORCED", "Cerai", "Divorced / Widowed", 3, null, false),
+
+            Mv("EDUCATION", "S1", "Sarjana (S1)", "Bachelor's Degree", 1, null, false),
+            Mv("EDUCATION", "S2", "Magister (S2)", "Master's Degree", 2, null, false),
+            Mv("EDUCATION", "S3", "Doktor (S3)", "Doctorate", 3, null, false),
+            Mv("EDUCATION", "SMA", "SMA / Sederajat", "High School", 4, null, false),
+
+            Mv("FUND_CATEGORY", "OPEN_END", "Open-End Mutual Fund", "Reksa Dana Terbuka", 1, null, false),
+            Mv("FUND_CATEGORY", "CLOSE_END", "Close-End / Protected", "Reksa Dana Terproteksi", 2, null, false),
+            Mv("FUND_CATEGORY", "ETF", "Exchange Traded Fund", "ETF", 3, null, false),
+            Mv("FUND_CATEGORY", "KPD", "Kontrak Pengelolaan Dana", "Discretionary Fund", 4, null, false)
+        };
+
+        await dbContext.MiMasterValues.AddRangeAsync(items, ct);
+        await dbContext.SaveChangesAsync(ct);
+        logger.LogInformation("Seeded {Count} baseline Master Value lookup entries.", items.Count);
+    }
+
+    private async Task BackfillLegacyMasterDataDefaultsAsync(CancellationToken ct)
+    {
+        var changed = false;
+
+        var legacyFunds = await dbContext.MiFunds.Where(f => f.UnitDecimalPlaces == 0).ToListAsync(ct);
+        foreach (var f in legacyFunds)
+        {
+            f.FundCategory ??= "OpenEnd";
+            f.FundTypeInternal ??= "Retail";
+            f.AllowSwitching = true;
+            f.NeedRecon = true;
+            f.DefaultRedemptionPaymentDays = 2;
+            f.UnitDecimalPlaces = 4;
+            f.NavRoundingMode = MiRoundingMode.HalfUp;
+            f.UnitRoundingMode = MiRoundingMode.RoundDown;
+            f.MinInitialSubscription = 100_000m;
+            f.MinSubsequentSubscription = 100_000m;
+            f.MinRedemptionAmount = 100_000m;
+            f.MinRemainingBalanceUnits = 100m;
+            f.MinRemainingBalanceAmount = 100_000m;
+            f.MinSwitchOutAmount = 100_000m;
+            f.MinSwitchInAmount = 100_000m;
+            if (f.DefaultSubscriptionFeePct == 0m) f.DefaultSubscriptionFeePct = Math.Min(1.0m, f.MaxSubscriptionFeePct > 0 ? f.MaxSubscriptionFeePct : 1.0m);
+            if (f.DefaultRedemptionFeePct == 0m) f.DefaultRedemptionFeePct = Math.Min(0.5m, f.MaxRedemptionFeePct > 0 ? f.MaxRedemptionFeePct : 0.5m);
+            if (f.DefaultSwitchingFeePct == 0m) f.DefaultSwitchingFeePct = Math.Min(0.5m, f.MaxSwitchingFeePct > 0 ? f.MaxSwitchingFeePct : 0.5m);
+            changed = true;
+        }
+
+        var legacyInstruments = await dbContext.MiInstruments.Where(i => i.LotInShare == 0 || string.IsNullOrEmpty(i.CountryCode)).ToListAsync(ct);
+        foreach (var inst in legacyInstruments)
+        {
+            if (inst.LotInShare <= 0) inst.LotInShare = inst.InstrumentGroup == MiInstrumentGroup.Equity ? 100 : 1;
+            if (string.IsNullOrWhiteSpace(inst.CountryCode)) inst.CountryCode = "ID";
+            changed = true;
+        }
+
+        var legacyBanks = await dbContext.MiBanks.Where(b => string.IsNullOrEmpty(b.CountryCode)).ToListAsync(ct);
+        foreach (var b in legacyBanks)
+        {
+            b.CountryCode = "ID";
+            changed = true;
+        }
+
+        var legacyCounterparts = await dbContext.MiCounterparts.Where(c => string.IsNullOrEmpty(c.CountryCode) || c.DecimalPlaces == 0).ToListAsync(ct);
+        foreach (var cp in legacyCounterparts)
+        {
+            if (string.IsNullOrWhiteSpace(cp.CountryCode)) cp.CountryCode = "ID";
+            if (cp.DecimalPlaces == 0) cp.DecimalPlaces = 2;
+            changed = true;
+        }
+
+        var legacyComms = await dbContext.MiCounterpartCommissions.Where(c => string.IsNullOrEmpty(c.CommissionCode)).ToListAsync(ct);
+        foreach (var cm in legacyComms)
+        {
+            cm.CommissionCode = cm.DocumentNumber;
+            if (cm.IncomeTaxSellPct == 0m) cm.IncomeTaxSellPct = 0.10m;
+            changed = true;
+        }
+
+        var legacyAgents = await dbContext.MiAgents.Where(a => a.AgentLevel == null).ToListAsync(ct);
+        foreach (var ag in legacyAgents)
+        {
+            ag.AgentLevel = ag.AgentType == MiAgentType.DirectSales ? "HQ" : "Branch";
+            ag.AgentGroup = ag.AgentType == MiAgentType.APERD ? "BankAPERD" : "Internal";
+            ag.ManagementFeeCalculation ??= "DailyNav";
+            ag.SharingFeeCalculation ??= "DailyAum";
+            ag.UsePph23 = true;
+            ag.UsePpn = true;
+            ag.AllowedFifo = true;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            await dbContext.SaveChangesAsync(ct);
+            logger.LogInformation("Backfilled MI Master Data parity defaults on existing records.");
         }
     }
 }

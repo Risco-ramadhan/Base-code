@@ -142,17 +142,82 @@ const subsequentRule = (v: any) => {
   return true
 }
 
+const custodianBanks = computed(() => banks.value.filter(b => b.isCustodian))
+const approvedAgents = computed(() => agents.value.filter(a => a.workflow.approvalStatus === 'Approved'))
+
 const cashDialog = ref(false)
-const cashForm = ref({ fundId: '', bankId: '', bankBranchId: null as string | null, currencyId: '', accountNumber: '', accountName: '', purpose: 'Subscription', isPublic: true, isDefaultInvestment: false, submitImmediately: true })
+const editingCashId = ref<string | null>(null)
+const defaultCashForm = () => ({
+  fundId: null as string | null,
+  bankId: null as string | null,
+  bankBranchId: null as string | null,
+  currencyId: currencies.value[0]?.id ?? null as string | null,
+  agentId: null as string | null,
+  accountNumber: '',
+  accountName: '',
+  purpose: 'Subscription',
+  isPublic: true,
+  isDefaultInvestment: false,
+  submitImmediately: true
+})
+const cashForm = ref(defaultCashForm())
+const filteredCashCustodianBranches = computed(() =>
+  cashForm.value.bankId
+    ? bankBranches.value.filter(b => b.bankId === cashForm.value.bankId && b.bankIsCustodian)
+    : bankBranches.value.filter(b => b.bankIsCustodian)
+)
+const openCreateCash = () => { editingCashId.value = null; cashForm.value = defaultCashForm(); cashDialog.value = true }
+const openEditCash = (c: MiFundCashAccount) => {
+  editingCashId.value = c.id
+  cashForm.value = {
+    fundId: c.fundId, bankId: c.bankId, bankBranchId: c.bankBranchId ?? null,
+    currencyId: c.currencyId, agentId: c.agentId ?? null,
+    accountNumber: c.accountNumber, accountName: c.accountName, purpose: c.purpose,
+    isPublic: c.isPublic, isDefaultInvestment: c.isDefaultInvestment, submitImmediately: false
+  }
+  cashDialog.value = true
+}
 
 const msDialog = ref(false)
-const msForm = ref({ effectiveDate: new Date().toISOString().slice(0, 10), parentFundId: '', childFundId: '', shareClassCode: 'CLASS-B', allocationRatioPct: 50, submitImmediately: true })
+const msForm = ref({ effectiveDate: new Date().toISOString().slice(0, 10), parentFundId: null as string | null, childFundId: null as string | null, shareClassCode: 'CLASS-B', allocationRatioPct: 50, submitImmediately: true })
 
 const agentDialog = ref(false)
-const agentForm = ref({ agentCode: '', name: '', agentType: 'APERD', email: '', phone: '', fax: '', address: '', npwp: '', bankId: null as string | null, bankAccountNo: '', isActive: true, submitImmediately: true })
+const editingAgentId = ref<string | null>(null)
+const defaultAgentForm = () => ({
+  agentCode: '', name: '', agentType: 'APERD', email: '', phone: '', fax: '', address: '', npwp: '',
+  bankId: null as string | null, bankAccountNo: '', isActive: true,
+  managementFeeCalculation: 'DailyNav', sharingFeeCalculation: 'DailyAum',
+  usePph23: true, usePph21: false, usePpn: true,
+  activeDate: new Date().toISOString().slice(0, 10) as string | null,
+  agentLevel: 'Branch', agentGroup: 'BankAPERD',
+  parentAgentId: null as string | null, parentEffectiveDate: null as string | null,
+  depth: 0, allowedFifo: true, description: '',
+  submitImmediately: true
+})
+const agentForm = ref(defaultAgentForm())
+const parentAgentCandidates = computed(() =>
+  editingAgentId.value ? agents.value.filter(a => a.id !== editingAgentId.value) : agents.value
+)
+const openCreateAgent = () => { editingAgentId.value = null; agentForm.value = defaultAgentForm(); agentDialog.value = true }
+const openEditAgent = (a: MiAgent) => {
+  editingAgentId.value = a.id
+  agentForm.value = {
+    agentCode: a.agentCode, name: a.name, agentType: a.agentType,
+    email: a.email ?? '', phone: a.phone ?? '', fax: a.fax ?? '', address: a.address ?? '', npwp: a.npwp ?? '',
+    bankId: a.bankId ?? null, bankAccountNo: a.bankAccountNo ?? '', isActive: a.isActive,
+    managementFeeCalculation: a.managementFeeCalculation ?? 'DailyNav',
+    sharingFeeCalculation: a.sharingFeeCalculation ?? 'DailyAum',
+    usePph23: a.usePph23, usePph21: a.usePph21, usePpn: a.usePpn,
+    activeDate: a.activeDate ?? null, agentLevel: a.agentLevel ?? '', agentGroup: a.agentGroup ?? '',
+    parentAgentId: a.parentAgentId ?? null, parentEffectiveDate: a.parentEffectiveDate ?? null,
+    depth: a.depth ?? 0, allowedFifo: a.allowedFifo, description: a.description ?? '',
+    submitImmediately: false
+  }
+  agentDialog.value = true
+}
 
 const feeDialog = ref(false)
-const feeForm = ref({ agentId: '', fundId: null as string | null, effectiveFrom: new Date().toISOString().slice(0, 10), sharingFeeType: 'ManagementFee', sharePct: 40, isDirect: false, submitImmediately: true })
+const feeForm = ref({ agentId: null as string | null, fundId: null as string | null, effectiveFrom: new Date().toISOString().slice(0, 10), sharingFeeType: 'ManagementFee', sharePct: 40, isDirect: false, submitImmediately: true })
 
 const loadAll = async () => {
   loading.value = true
@@ -298,7 +363,13 @@ const saveFund = async () => {
 }
 
 const saveCash = async () => {
-  try { await api.post('/mi/funds/cash-accounts', cashForm.value); cashDialog.value = false; snackbar.notify('Fund cash account saved.'); await loadAll() }
+  try {
+    if (editingCashId.value) await api.put(`/mi/funds/cash-accounts/${editingCashId.value}`, cashForm.value)
+    else await api.post('/mi/funds/cash-accounts', cashForm.value)
+    cashDialog.value = false
+    snackbar.notify(editingCashId.value ? 'Fund cash account updated.' : 'Fund cash account saved.')
+    await loadAll()
+  }
   catch (err: any) { snackbar.notify(err?.response?.data?.message || 'Save failed', 'error') }
 }
 const saveMultiShare = async () => {
@@ -306,7 +377,18 @@ const saveMultiShare = async () => {
   catch (err: any) { snackbar.notify(err?.response?.data?.message || 'Save failed', 'error') }
 }
 const saveAgent = async () => {
-  try { await api.post('/mi/funds/agents', agentForm.value); agentDialog.value = false; snackbar.notify('Agent saved.'); await loadAll() }
+  try {
+    const payload = {
+      ...agentForm.value,
+      activeDate: agentForm.value.activeDate || null,
+      parentEffectiveDate: agentForm.value.parentAgentId ? (agentForm.value.parentEffectiveDate || null) : null
+    }
+    if (editingAgentId.value) await api.put(`/mi/funds/agents/${editingAgentId.value}`, payload)
+    else await api.post('/mi/funds/agents', payload)
+    agentDialog.value = false
+    snackbar.notify(editingAgentId.value ? 'Agent updated.' : 'Agent saved.')
+    await loadAll()
+  }
   catch (err: any) { snackbar.notify(err?.response?.data?.message || 'Save failed', 'error') }
 }
 const saveAgentFee = async () => {
@@ -450,23 +532,34 @@ onMounted(loadAll)
 
         <v-window-item value="cash">
           <div class="d-flex justify-end mb-3">
-            <v-btn color="primary" prepend-icon="mdi-plus" @click="cashDialog = true">Add Fund Cash Account</v-btn>
+            <v-btn color="primary" prepend-icon="mdi-plus" @click="openCreateCash">Add Fund Cash Account</v-btn>
           </div>
           <v-table density="comfortable" class="mi-data-table border rounded-lg">
-            <thead><tr><th>Fund</th><th>Bank</th><th>Account Number</th><th>Account Name</th><th>Purpose</th><th>Flags</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Fund</th><th>Custodian Bank &amp; Branch</th><th>Account Number / Name</th><th>Selling Agent</th><th>Purpose</th><th>Flags</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               <tr v-for="c in cashAccounts" :key="c.id">
                 <td class="font-weight-bold text-primary">{{ c.fundCode }}</td>
-                <td>{{ c.bankName }}</td>
-                <td class="font-weight-medium">{{ c.accountNumber }}</td>
-                <td>{{ c.accountName }}</td>
+                <td>
+                  <div class="font-weight-medium">{{ c.bankName }}</div>
+                  <div class="text-caption text-medium-emphasis">{{ c.bankBranchName || 'Head Office' }} &middot; {{ c.currencyCode }}</div>
+                </td>
+                <td>
+                  <div class="font-weight-medium">{{ c.accountNumber }}</div>
+                  <div class="text-caption text-medium-emphasis">{{ c.accountName }}</div>
+                </td>
+                <td class="text-caption">{{ c.agentCode ? `${c.agentCode} — ${c.agentName}` : 'All Channels' }}</td>
                 <td><v-chip size="x-small" variant="outlined">{{ c.purpose }}</v-chip></td>
                 <td>
                   <v-chip v-if="c.isPublic" size="x-small" color="info" variant="tonal" class="me-1">Public</v-chip>
                   <v-chip v-if="c.isDefaultInvestment" size="x-small" color="success" variant="tonal">Default Inv</v-chip>
                 </td>
                 <td><ApprovalStatusChip :status="c.workflow.approvalStatus" :current-step="c.workflow.currentStepOrder" :total-steps="c.workflow.totalSteps" /></td>
-                <td><MiWorkflowActions :workflow="c.workflow" :endpoint-base="`/mi/funds/cash-accounts/${c.id}/workflow`" @done="loadAll" @timeline="openTimeline" /></td>
+                <td>
+                  <div class="d-flex align-center ga-1">
+                    <v-btn v-if="c.workflow.isEditable" icon="mdi-pencil-outline" size="x-small" variant="text" @click="openEditCash(c)" />
+                    <MiWorkflowActions :workflow="c.workflow" :endpoint-base="`/mi/funds/cash-accounts/${c.id}/workflow`" @done="loadAll" @timeline="openTimeline" />
+                  </div>
+                </td>
               </tr>
             </tbody>
           </v-table>
@@ -495,19 +588,38 @@ onMounted(loadAll)
         <v-window-item value="agents">
           <div class="d-flex justify-space-between align-center mb-3">
             <div class="text-subtitle-1 font-weight-bold">Selling Agents &amp; Direct Sales ({{ agents.length }})</div>
-            <v-btn size="small" color="primary" prepend-icon="mdi-plus" @click="agentDialog = true">Add Agent</v-btn>
+            <v-btn size="small" color="primary" prepend-icon="mdi-plus" @click="openCreateAgent">Add Agent</v-btn>
           </div>
           <v-table density="comfortable" class="mi-data-table mb-6 border rounded-lg">
-            <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Contact</th><th>Bank Account</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Code</th><th>Name &amp; Level/Group</th><th>Type</th><th>Parent / Hierarchy</th><th>Tax &amp; FIFO Flags</th><th>Bank Account</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               <tr v-for="a in agents" :key="a.id">
                 <td class="font-weight-bold text-primary">{{ a.agentCode }}</td>
-                <td>{{ a.name }}</td>
+                <td>
+                  <div class="font-weight-medium">{{ a.name }}</div>
+                  <div class="text-caption text-medium-emphasis">{{ a.agentLevel || '-' }} &middot; {{ a.agentGroup || '-' }}</div>
+                </td>
                 <td><v-chip size="x-small" :color="a.agentType === 'APERD' ? 'warning' : 'success'" variant="tonal">{{ a.agentType }}</v-chip></td>
-                <td class="text-caption">{{ a.email || '-' }} / {{ a.phone || '-' }}</td>
+                <td class="text-caption">
+                  <div>{{ a.parentAgentCode ? `${a.parentAgentCode} (${a.parentAgentName})` : 'Root' }}</div>
+                  <div class="text-medium-emphasis">Depth: {{ a.depth }} &middot; {{ a.activeDate || '-' }}</div>
+                </td>
+                <td>
+                  <div class="d-flex flex-wrap ga-1">
+                    <v-chip v-if="a.usePph23" size="x-small" color="info" variant="tonal">PPh23</v-chip>
+                    <v-chip v-if="a.usePph21" size="x-small" color="info" variant="tonal">PPh21</v-chip>
+                    <v-chip v-if="a.usePpn" size="x-small" color="primary" variant="tonal">PPN</v-chip>
+                    <v-chip v-if="a.allowedFifo" size="x-small" color="success" variant="outlined">FIFO</v-chip>
+                  </div>
+                </td>
                 <td class="text-caption">{{ a.bankName || '-' }} {{ a.bankAccountNo || '' }}</td>
                 <td><ApprovalStatusChip :status="a.workflow.approvalStatus" :current-step="a.workflow.currentStepOrder" :total-steps="a.workflow.totalSteps" /></td>
-                <td><MiWorkflowActions :workflow="a.workflow" :endpoint-base="`/mi/funds/agents/${a.id}/workflow`" @done="loadAll" @timeline="openTimeline" /></td>
+                <td>
+                  <div class="d-flex align-center ga-1">
+                    <v-btn v-if="a.workflow.isEditable" icon="mdi-pencil-outline" size="x-small" variant="text" @click="openEditAgent(a)" />
+                    <MiWorkflowActions :workflow="a.workflow" :endpoint-base="`/mi/funds/agents/${a.id}/workflow`" @done="loadAll" @timeline="openTimeline" />
+                  </div>
+                </td>
               </tr>
             </tbody>
           </v-table>
@@ -911,21 +1023,32 @@ onMounted(loadAll)
       </v-card>
     </v-dialog>
 
-    <v-dialog v-model="cashDialog" max-width="540">
+    <!-- Fund Cash Reference Dialog (Custodian-Only Bank/Branch + Selling Agent #66229935) -->
+    <v-dialog v-model="cashDialog" max-width="640">
       <v-card class="rounded-lg overflow-hidden">
-        <div class="mi-dialog-header"><div class="text-h6 font-weight-bold">New Fund Cash Reference</div></div>
-        <v-card-text class="mi-dialog-body d-flex flex-column ga-3">
-          <v-select v-model="cashForm.fundId" :items="funds" item-title="fundCode" item-value="id" label="Fund *" variant="outlined" density="compact" />
-          <v-select v-model="cashForm.bankId" :items="banks" item-title="name" item-value="id" label="Bank *" variant="outlined" density="compact" />
-          <v-select v-model="cashForm.currencyId" :items="currencies" item-title="code" item-value="id" label="Currency *" variant="outlined" density="compact" />
-          <v-text-field v-model="cashForm.accountNumber" label="Account Number *" variant="outlined" density="compact" />
-          <v-text-field v-model="cashForm.accountName" label="Account Name *" variant="outlined" density="compact" />
-          <v-select v-model="cashForm.purpose" :items="['Subscription','Redemption','Investment','Operational']" label="Purpose *" variant="outlined" density="compact" />
-          <div class="d-flex ga-4">
+        <div class="mi-dialog-header d-flex justify-space-between align-center">
+          <div>
+            <div class="text-h6 font-weight-bold">{{ editingCashId ? 'Edit Draft Fund Cash Reference' : 'New Fund Cash Reference' }}</div>
+            <div class="text-caption text-medium-emphasis">Bank &amp; Branch restricted to Custodian Banks; optional Selling Agent binding (#66229935)</div>
+          </div>
+          <v-btn icon="mdi-close" size="small" variant="text" @click="cashDialog = false" />
+        </div>
+        <v-card-text class="mi-dialog-body">
+          <v-row>
+            <v-col cols="12" md="6"><v-select v-model="cashForm.fundId" :items="funds" :item-title="(f: any) => (f && f.fundCode ? `${f.fundCode} — ${f.fundName}` : '')" item-value="id" label="Fund *" variant="outlined" density="compact" /></v-col>
+            <v-col cols="12" md="6"><v-select v-model="cashForm.currencyId" :items="currencies" item-title="code" item-value="id" label="Currency *" variant="outlined" density="compact" /></v-col>
+            <v-col cols="12" md="6"><v-select v-model="cashForm.bankId" :items="custodianBanks" :item-title="(b: any) => (b && b.code ? `${b.code} — ${b.name}` : '')" item-value="id" label="Custodian Bank *" variant="outlined" density="compact" @update:model-value="cashForm.bankBranchId = null" /></v-col>
+            <v-col cols="12" md="6"><v-select v-model="cashForm.bankBranchId" :items="filteredCashCustodianBranches" :item-title="(br: any) => (br && br.branchCode ? `${br.branchCode} — ${br.name}` : '')" item-value="id" label="Custodian Bank Branch" clearable variant="outlined" density="compact" /></v-col>
+            <v-col cols="12" md="6"><v-text-field v-model="cashForm.accountNumber" label="Account Number *" variant="outlined" density="compact" /></v-col>
+            <v-col cols="12" md="6"><v-text-field v-model="cashForm.accountName" label="Account Name *" variant="outlined" density="compact" /></v-col>
+            <v-col cols="12" md="6"><v-select v-model="cashForm.purpose" :items="['Subscription','Redemption','Investment','Operational']" label="Purpose *" variant="outlined" density="compact" /></v-col>
+            <v-col cols="12" md="6"><v-select v-model="cashForm.agentId" :items="approvedAgents" :item-title="(a: any) => (a && a.agentCode ? `${a.agentCode} — ${a.name}` : '')" item-value="id" label="Selling Agent (Approved, Optional)" clearable variant="outlined" density="compact" /></v-col>
+          </v-row>
+          <div class="d-flex flex-wrap ga-4 mt-2">
             <v-switch v-model="cashForm.isPublic" label="Is Public" color="primary" hide-details />
             <v-switch v-model="cashForm.isDefaultInvestment" label="Default Investment" color="primary" hide-details />
+            <v-switch v-model="cashForm.submitImmediately" label="Submit immediately" color="primary" hide-details />
           </div>
-          <v-switch v-model="cashForm.submitImmediately" label="Submit immediately" color="primary" hide-details />
         </v-card-text>
         <v-card-actions class="mi-dialog-footer"><v-spacer /><v-btn variant="text" @click="cashDialog = false">Cancel</v-btn><v-btn color="primary" variant="flat" @click="saveCash">Save</v-btn></v-card-actions>
       </v-card>
@@ -946,19 +1069,55 @@ onMounted(loadAll)
       </v-card>
     </v-dialog>
 
-    <v-dialog v-model="agentDialog" max-width="540">
+    <!-- Full Agent / APERD Dialog (Freedcamp #62886981: Fee Calc, Tax Flags & Hierarchy) -->
+    <v-dialog v-model="agentDialog" max-width="860" scrollable>
       <v-card class="rounded-lg overflow-hidden">
-        <div class="mi-dialog-header"><div class="text-h6 font-weight-bold">New Agent / APERD</div></div>
-        <v-card-text class="mi-dialog-body d-flex flex-column ga-3">
-          <v-text-field v-model="agentForm.agentCode" label="Agent Code *" variant="outlined" density="compact" />
-          <v-text-field v-model="agentForm.name" label="Agent Name *" variant="outlined" density="compact" />
-          <v-select v-model="agentForm.agentType" :items="['DirectSales','APERD','InstitutionalDesk']" label="Agent Type *" variant="outlined" density="compact" />
-          <v-text-field v-model="agentForm.email" label="Email" variant="outlined" density="compact" />
-          <v-text-field v-model="agentForm.phone" label="Phone" variant="outlined" density="compact" />
-          <v-text-field v-model="agentForm.npwp" label="NPWP" variant="outlined" density="compact" />
-          <v-select v-model="agentForm.bankId" :items="banks" item-title="name" item-value="id" label="Bank" clearable variant="outlined" density="compact" />
-          <v-text-field v-model="agentForm.bankAccountNo" label="Bank Account No" variant="outlined" density="compact" />
-          <v-switch v-model="agentForm.submitImmediately" label="Submit immediately" color="primary" hide-details />
+        <div class="mi-dialog-header d-flex justify-space-between align-center">
+          <div>
+            <div class="text-h6 font-weight-bold">{{ editingAgentId ? 'Edit Draft Agent / APERD' : 'New Selling Agent / APERD' }}</div>
+            <div class="text-caption text-medium-emphasis">Identity, Bank Settlement, Tax Flags (PPh 23/21/PPN), Fee Calculation &amp; Parent Agent Hierarchy (#62886981)</div>
+          </div>
+          <v-btn icon="mdi-close" size="small" variant="text" @click="agentDialog = false" />
+        </div>
+        <v-card-text class="mi-dialog-body" style="max-height: 70vh">
+          <div class="mi-section-card">
+            <div class="mi-section-title"><div class="mi-section-title-left"><span class="mi-section-icon"><v-icon size="16">mdi-account-tie-outline</v-icon></span><span>Agent Identity, Contact &amp; Bank</span></div></div>
+            <v-row>
+              <v-col cols="12" md="3"><v-text-field v-model="agentForm.agentCode" label="Agent Code *" variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="5"><v-text-field v-model="agentForm.name" label="Agent Name *" variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="4"><v-select v-model="agentForm.agentType" :items="['DirectSales','APERD','InstitutionalDesk']" label="Agent Type *" variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="4"><v-text-field v-model="agentForm.email" label="Email" variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="4"><v-text-field v-model="agentForm.phone" label="Phone" variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="4"><v-text-field v-model="agentForm.fax" label="Fax" variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="4"><v-text-field v-model="agentForm.npwp" label="NPWP (15/16 digits)" variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="4"><v-select v-model="agentForm.bankId" :items="banks" item-title="name" item-value="id" label="Settlement Bank" clearable variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="4"><v-text-field v-model="agentForm.bankAccountNo" label="Bank Account No" variant="outlined" density="compact" /></v-col>
+              <v-col cols="12"><v-text-field v-model="agentForm.address" label="Address" variant="outlined" density="compact" /></v-col>
+            </v-row>
+          </div>
+
+          <div class="mi-section-card">
+            <div class="mi-section-title"><div class="mi-section-title-left"><span class="mi-section-icon"><v-icon size="16">mdi-sitemap-outline</v-icon></span><span>Hierarchy, Fee Basis &amp; Tax Configuration</span></div></div>
+            <v-row>
+              <v-col cols="12" md="4"><v-select v-model="agentForm.agentLevel" :items="['HQ','Region','Branch','Team','Individual']" label="Agent Level" clearable variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="4"><v-select v-model="agentForm.agentGroup" :items="['Internal','BankAPERD','FintechAPERD','SecuritiesAPERD']" label="Agent Group" clearable variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="4"><v-text-field v-model="agentForm.activeDate" type="date" label="Active Date" variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="5"><v-select v-model="agentForm.parentAgentId" :items="parentAgentCandidates" :item-title="(a: any) => (a && a.agentCode ? `${a.agentCode} — ${a.name}` : '')" item-value="id" label="Parent Agent (Hierarchy)" clearable variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="4"><v-text-field v-model="agentForm.parentEffectiveDate" :disabled="!agentForm.parentAgentId" type="date" label="Parent Effective Date" variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="3"><v-text-field v-model.number="agentForm.depth" type="number" min="0" label="Hierarchy Depth" hint="Auto-calculated if 0 with Parent" persistent-hint variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="6"><v-select v-model="agentForm.managementFeeCalculation" :items="['DailyNav','AverageNav','NetNav']" label="Management Fee Calculation" clearable variant="outlined" density="compact" /></v-col>
+              <v-col cols="12" md="6"><v-select v-model="agentForm.sharingFeeCalculation" :items="['DailyAum','MonthlyAum','NetFee']" label="Sharing Fee Calculation" clearable variant="outlined" density="compact" /></v-col>
+              <v-col cols="12"><v-text-field v-model="agentForm.description" label="Description / Remarks" variant="outlined" density="compact" /></v-col>
+            </v-row>
+            <div class="d-flex flex-wrap ga-4 mt-2">
+              <v-switch v-model="agentForm.usePph23" label="Use PPh 23" color="info" hide-details />
+              <v-switch v-model="agentForm.usePph21" label="Use PPh 21" color="info" hide-details />
+              <v-switch v-model="agentForm.usePpn" label="Use PPN (VAT)" color="primary" hide-details />
+              <v-switch v-model="agentForm.allowedFifo" label="Allowed FIFO" color="success" hide-details />
+              <v-switch v-model="agentForm.isActive" label="Active" color="success" hide-details />
+              <v-switch v-model="agentForm.submitImmediately" label="Submit immediately" color="primary" hide-details />
+            </div>
+          </div>
         </v-card-text>
         <v-card-actions class="mi-dialog-footer"><v-spacer /><v-btn variant="text" @click="agentDialog = false">Cancel</v-btn><v-btn color="primary" variant="flat" @click="saveAgent">Save</v-btn></v-card-actions>
       </v-card>

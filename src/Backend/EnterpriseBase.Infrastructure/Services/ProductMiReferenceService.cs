@@ -12,6 +12,7 @@ public sealed class ProductMiReferenceService(
     ApprovalWorkflowService workflowService,
     DocumentSequenceService sequenceService)
 {
+    public const string MenuMasterValue = "MI_MASTER_VALUE";
     public const string MenuReference = "MI_REFERENCE";
     public const string MenuInstruments = "MI_INSTRUMENTS";
 
@@ -276,6 +277,101 @@ public sealed class ProductMiReferenceService(
     }
 
     // =========================================================================
+    // 0. Master Value Dynamic Lookup Catalog (Freedcamp #65520382)
+    // =========================================================================
+    public async Task<IReadOnlyList<MiMasterValueDto>> GetMasterValuesAsync(
+        string? typeCode, ApprovalStatus? status, string? search, bool? onlyActive, CancellationToken ct)
+    {
+        var q = dbContext.MiMasterValues.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(typeCode))
+        {
+            var t = typeCode.Trim().ToUpperInvariant();
+            q = q.Where(x => x.TypeCode == t);
+        }
+        if (status.HasValue) q = q.Where(x => x.ApprovalStatus == status.Value);
+        if (onlyActive == true) q = q.Where(x => x.IsActive);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().ToLower();
+            q = q.Where(x =>
+                x.TypeCode.ToLower().Contains(s) ||
+                x.Code.ToLower().Contains(s) ||
+                x.DescOne.ToLower().Contains(s) ||
+                (x.DescTwo != null && x.DescTwo.ToLower().Contains(s)));
+        }
+
+        return (await q.OrderBy(x => x.TypeCode).ThenBy(x => x.Priority).ThenBy(x => x.Code).ToListAsync(ct))
+            .Select(x => new MiMasterValueDto(
+                x.Id, x.TypeCode, x.Code, x.DescOne, x.DescTwo, x.Priority, x.Score, x.IsHighRisk, x.IsActive, MapMeta(x)))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<string>> GetMasterValueTypesAsync(CancellationToken ct) =>
+        await dbContext.MiMasterValues.AsNoTracking()
+            .Select(x => x.TypeCode)
+            .Distinct()
+            .OrderBy(x => x)
+            .ToListAsync(ct);
+
+    public async Task<MiMasterValueDto> SaveMasterValueAsync(Guid? id, SaveMiMasterValueRequest req, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.TypeCode)) throw new ValidationException("Master Value Type is required.");
+        if (string.IsNullOrWhiteSpace(req.Code)) throw new ValidationException("Master Value Code is required.");
+        if (string.IsNullOrWhiteSpace(req.DescOne)) throw new ValidationException("Master Value DescOne is required.");
+        if (req.Priority < 0) throw new ValidationException("Priority cannot be negative.");
+        if (req.Score.HasValue && req.Score.Value < 0) throw new ValidationException("Score cannot be negative.");
+
+        var typeCode = req.TypeCode.Trim().ToUpperInvariant();
+        var code = req.Code.Trim().ToUpperInvariant();
+        if (await dbContext.MiMasterValues.AnyAsync(x => x.TypeCode == typeCode && x.Code == code && x.Id != id, ct))
+            throw new ConflictException($"Master Value '{typeCode} / {code}' already exists.");
+
+        MiMasterValue entity;
+        if (id.HasValue)
+        {
+            entity = await dbContext.MiMasterValues.FirstOrDefaultAsync(x => x.Id == id.Value, ct)
+                ?? throw new NotFoundException("Master value not found.");
+            if (!entity.IsEditable) throw new ConflictException("Only Draft master values can be edited.");
+        }
+        else
+        {
+            entity = new MiMasterValue
+            {
+                Id = Guid.NewGuid(),
+                DocumentNumber = await sequenceService.NextAsync("MI_MASTERVAL", "MVL", ct: ct)
+            };
+            dbContext.MiMasterValues.Add(entity);
+        }
+
+        entity.TypeCode = typeCode;
+        entity.Code = code;
+        entity.DescOne = req.DescOne.Trim();
+        entity.DescTwo = req.DescTwo?.Trim();
+        entity.Priority = req.Priority;
+        entity.Score = req.Score;
+        entity.IsHighRisk = req.IsHighRisk;
+        entity.IsActive = req.IsActive;
+
+        await dbContext.SaveChangesAsync(ct);
+        if (req.SubmitImmediately && entity.ApprovalStatus == ApprovalStatus.Draft)
+            await ApplyWorkflowActionAsync(entity, "SUBMIT", MenuMasterValue, $"Master Value {entity.TypeCode}:{entity.Code}", entity.DescOne, null, ct);
+
+        return new MiMasterValueDto(
+            entity.Id, entity.TypeCode, entity.Code, entity.DescOne, entity.DescTwo,
+            entity.Priority, entity.Score, entity.IsHighRisk, entity.IsActive, MapMeta(entity));
+    }
+
+    public async Task<MiMasterValueDto> WorkflowMasterValueAsync(Guid id, string action, string? remarks, CancellationToken ct)
+    {
+        var e = await dbContext.MiMasterValues.FirstOrDefaultAsync(x => x.Id == id, ct)
+            ?? throw new NotFoundException("Master value not found.");
+        await ApplyWorkflowActionAsync(e, action, MenuMasterValue, $"Master Value {e.TypeCode}:{e.Code}", e.DescOne, remarks, ct);
+        return new MiMasterValueDto(
+            e.Id, e.TypeCode, e.Code, e.DescOne, e.DescTwo,
+            e.Priority, e.Score, e.IsHighRisk, e.IsActive, MapMeta(e));
+    }
+
+    // =========================================================================
     // 3. Banks, Branches, Counterparts & Commissions
     // =========================================================================
     public async Task<IReadOnlyList<MiBankDto>> GetBanksAsync(ApprovalStatus? status, string? search, CancellationToken ct)
@@ -285,10 +381,12 @@ public sealed class ProductMiReferenceService(
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
-            q = q.Where(x => x.Code.ToLower().Contains(s) || x.Name.ToLower().Contains(s));
+            q = q.Where(x => x.Code.ToLower().Contains(s) || x.Name.ToLower().Contains(s) || (x.SapCustId != null && x.SapCustId.ToLower().Contains(s)));
         }
         return (await q.OrderBy(x => x.Code).ToListAsync(ct))
-            .Select(x => new MiBankDto(x.Id, x.Code, x.Name, x.SwiftCode, x.BiCode, x.InterestDaysBasis, x.InterestPaymentType, x.SpecificPaymentDay, x.IsCustodian, x.IsTimeDepositEligible, MapMeta(x)))
+            .Select(x => new MiBankDto(
+                x.Id, x.Code, x.Name, x.SwiftCode, x.BiCode, x.CountryCode, x.SapCustId,
+                x.InterestDaysBasis, x.InterestPaymentType, x.SpecificPaymentDay, x.IsCustodian, x.IsTimeDepositEligible, MapMeta(x)))
             .ToList();
     }
 
@@ -298,6 +396,10 @@ public sealed class ProductMiReferenceService(
             throw new ValidationException("Bank Code and Name are required.");
         if (req.InterestPaymentType == MiInterestPaymentType.SpecificDate && (!req.SpecificPaymentDay.HasValue || req.SpecificPaymentDay is < 1 or > 31))
             throw new ValidationException("Specific Payment Day (1-31) is required when Interest Payment Type is SpecificDate.");
+
+        var code = req.Code.Trim().ToUpperInvariant();
+        if (await dbContext.MiBanks.AnyAsync(x => x.Code == code && x.Id != id, ct))
+            throw new ConflictException($"Bank Code '{code}' already exists.");
 
         MiBank entity;
         if (id.HasValue)
@@ -311,10 +413,12 @@ public sealed class ProductMiReferenceService(
             dbContext.MiBanks.Add(entity);
         }
 
-        entity.Code = req.Code.Trim().ToUpperInvariant();
+        entity.Code = code;
         entity.Name = req.Name.Trim();
         entity.SwiftCode = req.SwiftCode?.Trim().ToUpperInvariant();
         entity.BiCode = req.BiCode?.Trim();
+        entity.CountryCode = string.IsNullOrWhiteSpace(req.CountryCode) ? "ID" : req.CountryCode.Trim().ToUpperInvariant();
+        entity.SapCustId = req.SapCustId?.Trim();
         entity.InterestDaysBasis = req.InterestDaysBasis;
         entity.InterestPaymentType = req.InterestPaymentType;
         entity.SpecificPaymentDay = req.InterestPaymentType == MiInterestPaymentType.SpecificDate ? req.SpecificPaymentDay : null;
@@ -325,14 +429,18 @@ public sealed class ProductMiReferenceService(
         if (req.SubmitImmediately && entity.ApprovalStatus == ApprovalStatus.Draft)
             await ApplyWorkflowActionAsync(entity, "SUBMIT", MenuReference, $"Bank {entity.Code}", entity.Name, null, ct);
 
-        return new MiBankDto(entity.Id, entity.Code, entity.Name, entity.SwiftCode, entity.BiCode, entity.InterestDaysBasis, entity.InterestPaymentType, entity.SpecificPaymentDay, entity.IsCustodian, entity.IsTimeDepositEligible, MapMeta(entity));
+        return new MiBankDto(
+            entity.Id, entity.Code, entity.Name, entity.SwiftCode, entity.BiCode, entity.CountryCode, entity.SapCustId,
+            entity.InterestDaysBasis, entity.InterestPaymentType, entity.SpecificPaymentDay, entity.IsCustodian, entity.IsTimeDepositEligible, MapMeta(entity));
     }
 
     public async Task<MiBankDto> WorkflowBankAsync(Guid id, string action, string? remarks, CancellationToken ct)
     {
         var e = await dbContext.MiBanks.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException("Bank not found.");
         await ApplyWorkflowActionAsync(e, action, MenuReference, $"Bank {e.Code}", e.Name, remarks, ct);
-        return new MiBankDto(e.Id, e.Code, e.Name, e.SwiftCode, e.BiCode, e.InterestDaysBasis, e.InterestPaymentType, e.SpecificPaymentDay, e.IsCustodian, e.IsTimeDepositEligible, MapMeta(e));
+        return new MiBankDto(
+            e.Id, e.Code, e.Name, e.SwiftCode, e.BiCode, e.CountryCode, e.SapCustId,
+            e.InterestDaysBasis, e.InterestPaymentType, e.SpecificPaymentDay, e.IsCustodian, e.IsTimeDepositEligible, MapMeta(e));
     }
 
     public async Task<IReadOnlyList<MiBankBranchDto>> GetBankBranchesAsync(Guid? bankId, ApprovalStatus? status, CancellationToken ct)
@@ -341,7 +449,9 @@ public sealed class ProductMiReferenceService(
         if (bankId.HasValue) q = q.Where(x => x.BankId == bankId.Value);
         if (status.HasValue) q = q.Where(x => x.ApprovalStatus == status.Value);
         return (await q.OrderBy(x => x.Bank.Code).ThenBy(x => x.BranchCode).ToListAsync(ct))
-            .Select(x => new MiBankBranchDto(x.Id, x.BankId, x.Bank.Code, x.Bank.Name, x.BranchCode, x.Name, x.City, x.Address, MapMeta(x)))
+            .Select(x => new MiBankBranchDto(
+                x.Id, x.BankId, x.Bank.Code, x.Bank.Name, x.Bank.IsCustodian,
+                x.BranchCode, x.Name, x.City, x.Address, x.IsDefaultBankBranch, MapMeta(x)))
             .ToList();
     }
 
@@ -349,6 +459,9 @@ public sealed class ProductMiReferenceService(
     {
         if (string.IsNullOrWhiteSpace(req.BranchCode) || string.IsNullOrWhiteSpace(req.Name))
             throw new ValidationException("Branch Code and Name are required.");
+        var bank = await dbContext.MiBanks.AsNoTracking().FirstOrDefaultAsync(b => b.Id == req.BankId, ct)
+            ?? throw new NotFoundException("Selected Bank not found.");
+
         MiBankBranch entity;
         if (id.HasValue)
         {
@@ -365,6 +478,17 @@ public sealed class ProductMiReferenceService(
         entity.Name = req.Name.Trim();
         entity.City = req.City?.Trim();
         entity.Address = req.Address?.Trim();
+        // Freedcamp #67349816: IsDefaultBankBranch is only applicable for non-custodian banks
+        entity.IsDefaultBankBranch = !bank.IsCustodian && req.IsDefaultBankBranch;
+
+        if (entity.IsDefaultBankBranch)
+        {
+            var others = await dbContext.MiBankBranches
+                .Where(b => b.BankId == req.BankId && b.Id != entity.Id && b.IsDefaultBankBranch)
+                .ToListAsync(ct);
+            foreach (var other in others) other.IsDefaultBankBranch = false;
+        }
+
         await dbContext.SaveChangesAsync(ct);
         if (req.SubmitImmediately && entity.ApprovalStatus == ApprovalStatus.Draft)
             await ApplyWorkflowActionAsync(entity, "SUBMIT", MenuReference, $"Bank Branch {entity.BranchCode}", entity.Name, null, ct);
@@ -380,10 +504,16 @@ public sealed class ProductMiReferenceService(
 
     public async Task<IReadOnlyList<MiCounterpartDto>> GetCounterpartsAsync(ApprovalStatus? status, CancellationToken ct)
     {
-        var q = dbContext.MiCounterparts.AsNoTracking().AsQueryable();
+        var q = dbContext.MiCounterparts.AsNoTracking().Include(x => x.Currency).AsQueryable();
         if (status.HasValue) q = q.Where(x => x.ApprovalStatus == status.Value);
         return (await q.OrderBy(x => x.Code).ToListAsync(ct))
-            .Select(x => new MiCounterpartDto(x.Id, x.Code, x.Name, x.CounterpartType, x.Npwp, x.BicCode, x.Email, x.Phone, x.Address, MapMeta(x)))
+            .Select(x => new MiCounterpartDto(
+                x.Id, x.Code, x.Name, x.CounterpartType,
+                x.OffshoreName, x.SinvestCode, x.MarketCode,
+                x.DecimalPlaces, x.RoundingMode, x.StampDutyFee, x.LimitTransactionStampDuty,
+                x.ContactPerson, x.Fax, x.Description, x.CountryCode, x.CurrencyId, x.Currency?.Code,
+                x.SafekeepingAccountNo, x.PlaceOfSettlement,
+                x.Npwp, x.BicCode, x.Email, x.Phone, x.Address, MapMeta(x)))
             .ToList();
     }
 
@@ -391,6 +521,17 @@ public sealed class ProductMiReferenceService(
     {
         if (string.IsNullOrWhiteSpace(req.Code) || string.IsNullOrWhiteSpace(req.Name))
             throw new ValidationException("Counterpart Code and Name are required.");
+        if (req.DecimalPlaces is < 0 or > 10)
+            throw new ValidationException("Decimal Places must be between 0 and 10.");
+        if (req.StampDutyFee.HasValue && req.StampDutyFee.Value < 0)
+            throw new ValidationException("Stamp Duty Fee cannot be negative.");
+        if (req.LimitTransactionStampDuty.HasValue && req.LimitTransactionStampDuty.Value < 0)
+            throw new ValidationException("Limit Transaction Stamp Duty cannot be negative.");
+
+        var code = req.Code.Trim().ToUpperInvariant();
+        if (await dbContext.MiCounterparts.AnyAsync(x => x.Code == code && x.Id != id, ct))
+            throw new ConflictException($"Counterpart Code '{code}' already exists.");
+
         MiCounterpart entity;
         if (id.HasValue)
         {
@@ -402,9 +543,23 @@ public sealed class ProductMiReferenceService(
             entity = new MiCounterpart { Id = Guid.NewGuid(), DocumentNumber = await sequenceService.NextAsync("MI_COUNTERPART", "CTP", ct: ct) };
             dbContext.MiCounterparts.Add(entity);
         }
-        entity.Code = req.Code.Trim().ToUpperInvariant();
+        entity.Code = code;
         entity.Name = req.Name.Trim();
         entity.CounterpartType = req.CounterpartType;
+        entity.OffshoreName = req.OffshoreName?.Trim();
+        entity.SinvestCode = req.SinvestCode?.Trim().ToUpperInvariant();
+        entity.MarketCode = req.MarketCode?.Trim().ToUpperInvariant();
+        entity.DecimalPlaces = req.DecimalPlaces;
+        entity.RoundingMode = req.RoundingMode;
+        entity.StampDutyFee = req.StampDutyFee;
+        entity.LimitTransactionStampDuty = req.LimitTransactionStampDuty;
+        entity.ContactPerson = req.ContactPerson?.Trim();
+        entity.Fax = req.Fax?.Trim();
+        entity.Description = req.Description?.Trim();
+        entity.CountryCode = string.IsNullOrWhiteSpace(req.CountryCode) ? "ID" : req.CountryCode.Trim().ToUpperInvariant();
+        entity.CurrencyId = req.CurrencyId;
+        entity.SafekeepingAccountNo = req.SafekeepingAccountNo?.Trim();
+        entity.PlaceOfSettlement = req.PlaceOfSettlement?.Trim();
         entity.Npwp = req.Npwp?.Trim();
         entity.BicCode = req.BicCode?.Trim().ToUpperInvariant();
         entity.Email = req.Email?.Trim();
@@ -413,14 +568,14 @@ public sealed class ProductMiReferenceService(
         await dbContext.SaveChangesAsync(ct);
         if (req.SubmitImmediately && entity.ApprovalStatus == ApprovalStatus.Draft)
             await ApplyWorkflowActionAsync(entity, "SUBMIT", MenuReference, $"Counterpart {entity.Code}", entity.Name, null, ct);
-        return new MiCounterpartDto(entity.Id, entity.Code, entity.Name, entity.CounterpartType, entity.Npwp, entity.BicCode, entity.Email, entity.Phone, entity.Address, MapMeta(entity));
+        return (await GetCounterpartsAsync(null, ct)).First(x => x.Id == entity.Id);
     }
 
     public async Task<MiCounterpartDto> WorkflowCounterpartAsync(Guid id, string action, string? remarks, CancellationToken ct)
     {
         var e = await dbContext.MiCounterparts.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException("Counterpart not found.");
         await ApplyWorkflowActionAsync(e, action, MenuReference, $"Counterpart {e.Code}", e.Name, remarks, ct);
-        return new MiCounterpartDto(e.Id, e.Code, e.Name, e.CounterpartType, e.Npwp, e.BicCode, e.Email, e.Phone, e.Address, MapMeta(e));
+        return (await GetCounterpartsAsync(null, ct)).First(x => x.Id == e.Id);
     }
 
     public async Task<IReadOnlyList<MiCounterpartCommissionDto>> GetCounterpartCommissionsAsync(ApprovalStatus? status, CancellationToken ct)
@@ -430,14 +585,32 @@ public sealed class ProductMiReferenceService(
         if (status.HasValue) q = q.Where(x => x.ApprovalStatus == status.Value);
         return (await q.OrderByDescending(x => x.EffectiveDate).ToListAsync(ct))
             .Select(x => new MiCounterpartCommissionDto(
-                x.Id, x.EffectiveDate, x.CounterpartId, $"{x.Counterpart.Code} - {x.Counterpart.Name}",
-                x.FundId, x.Fund?.FundCode, x.CurrencyId, x.Currency.Code, x.BoardType,
-                x.BrokerageFeePct, x.CommissionPct, x.LevyPct, x.KpeiPct, x.VatPct, x.WhtPct, MapMeta(x)))
+                x.Id, x.CommissionCode, x.EffectiveDate, x.CounterpartId, $"{x.Counterpart.Code} - {x.Counterpart.Name}",
+                x.FundId, x.Fund?.FundCode, x.CurrencyId, x.Currency.Code, x.BoardType, x.DefaultTax,
+                x.BrokerageFeePct, x.CommissionPct, x.LevyPct, x.KpeiPct, x.VatPct, x.WhtPct,
+                x.IncomeTaxSellPct, x.OtcType, x.OtcValue,
+                x.RoundingCommission, x.DecimalCommission,
+                x.RoundingLevy, x.DecimalLevy,
+                x.RoundingKpei, x.DecimalKpei,
+                x.RoundingVat, x.DecimalVat,
+                x.RoundingWht, x.DecimalWht,
+                x.RoundingIncomeTaxSell, x.DecimalIncomeTaxSell,
+                MapMeta(x)))
             .ToList();
     }
 
     public async Task<MiCounterpartCommissionDto> SaveCounterpartCommissionAsync(Guid? id, SaveMiCounterpartCommissionRequest req, CancellationToken ct)
     {
+        if (req.BrokerageFeePct < 0 || req.CommissionPct < 0 || req.LevyPct < 0 || req.KpeiPct < 0 || req.VatPct < 0 || req.WhtPct < 0 || req.IncomeTaxSellPct < 0)
+            throw new ValidationException("Commission and tax fee percentages cannot be negative.");
+        if (!string.IsNullOrWhiteSpace(req.OtcType) && req.OtcType is not ("Percent" or "Amount"))
+            throw new ValidationException("OTC Type must be either 'Percent' or 'Amount'.");
+        if (req.OtcValue.HasValue && req.OtcValue.Value < 0)
+            throw new ValidationException("OTC Value cannot be negative.");
+        if (req.DecimalCommission is < 0 or > 10 || req.DecimalLevy is < 0 or > 10 || req.DecimalKpei is < 0 or > 10 ||
+            req.DecimalVat is < 0 or > 10 || req.DecimalWht is < 0 or > 10 || req.DecimalIncomeTaxSell is < 0 or > 10)
+            throw new ValidationException("Decimal precision values must be between 0 and 10.");
+
         MiCounterpartCommission entity;
         if (id.HasValue)
         {
@@ -449,20 +622,58 @@ public sealed class ProductMiReferenceService(
             entity = new MiCounterpartCommission { Id = Guid.NewGuid(), DocumentNumber = await sequenceService.NextAsync("MI_COMM", "CCM", ct: ct) };
             dbContext.MiCounterpartCommissions.Add(entity);
         }
+
+        entity.CommissionCode = string.IsNullOrWhiteSpace(req.CommissionCode) ? entity.DocumentNumber : req.CommissionCode.Trim().ToUpperInvariant();
         entity.EffectiveDate = req.EffectiveDate;
         entity.CounterpartId = req.CounterpartId;
         entity.FundId = req.FundId;
         entity.CurrencyId = req.CurrencyId;
         entity.BoardType = req.BoardType;
-        entity.BrokerageFeePct = req.BrokerageFeePct;
-        entity.CommissionPct = req.CommissionPct;
-        entity.LevyPct = req.LevyPct;
-        entity.KpeiPct = req.KpeiPct;
-        entity.VatPct = req.VatPct;
-        entity.WhtPct = req.WhtPct;
+        entity.DefaultTax = req.DefaultTax;
+
+        // Freedcamp #64271636: DefaultTax = true auto-derives IDX standard tax/levy/KPEI breakdown from BrokerageFeePct;
+        // DefaultTax = false uses manual components and computes BrokerageFeePct = Commission + Levy + KPEI.
+        if (req.DefaultTax)
+        {
+            const decimal defaultLevy = 0.0300m;
+            const decimal defaultKpei = 0.0130m;
+            entity.BrokerageFeePct = req.BrokerageFeePct;
+            entity.LevyPct = defaultLevy;
+            entity.KpeiPct = defaultKpei;
+            entity.CommissionPct = Math.Round(Math.Max(0m, req.BrokerageFeePct - defaultLevy - defaultKpei), 4, MidpointRounding.AwayFromZero);
+            entity.VatPct = 11.0000m;
+            entity.WhtPct = 2.0000m;
+            entity.IncomeTaxSellPct = 0.1000m;
+        }
+        else
+        {
+            entity.CommissionPct = req.CommissionPct;
+            entity.LevyPct = req.LevyPct;
+            entity.KpeiPct = req.KpeiPct;
+            entity.VatPct = req.VatPct;
+            entity.WhtPct = req.WhtPct;
+            entity.IncomeTaxSellPct = req.IncomeTaxSellPct;
+            entity.BrokerageFeePct = Math.Round(req.CommissionPct + req.LevyPct + req.KpeiPct, 4, MidpointRounding.AwayFromZero);
+        }
+
+        entity.OtcType = string.IsNullOrWhiteSpace(req.OtcType) ? null : req.OtcType.Trim();
+        entity.OtcValue = string.IsNullOrWhiteSpace(req.OtcType) ? null : req.OtcValue;
+        entity.RoundingCommission = req.RoundingCommission;
+        entity.DecimalCommission = req.DecimalCommission;
+        entity.RoundingLevy = req.RoundingLevy;
+        entity.DecimalLevy = req.DecimalLevy;
+        entity.RoundingKpei = req.RoundingKpei;
+        entity.DecimalKpei = req.DecimalKpei;
+        entity.RoundingVat = req.RoundingVat;
+        entity.DecimalVat = req.DecimalVat;
+        entity.RoundingWht = req.RoundingWht;
+        entity.DecimalWht = req.DecimalWht;
+        entity.RoundingIncomeTaxSell = req.RoundingIncomeTaxSell;
+        entity.DecimalIncomeTaxSell = req.DecimalIncomeTaxSell;
+
         await dbContext.SaveChangesAsync(ct);
         if (req.SubmitImmediately && entity.ApprovalStatus == ApprovalStatus.Draft)
-            await ApplyWorkflowActionAsync(entity, "SUBMIT", MenuReference, $"Commission {entity.DocumentNumber}", $"Board {entity.BoardType}", null, ct);
+            await ApplyWorkflowActionAsync(entity, "SUBMIT", MenuReference, $"Commission {entity.CommissionCode}", $"Board {entity.BoardType}", null, ct);
         return (await GetCounterpartCommissionsAsync(null, ct)).First(x => x.Id == entity.Id);
     }
 
@@ -594,11 +805,12 @@ public sealed class ProductMiReferenceService(
 
         return (await q.OrderBy(x => x.InstrumentGroup).ThenBy(x => x.Code).ToListAsync(ct))
             .Select(x => new MiInstrumentDto(
-                x.Id, x.Code, x.Name, x.IsinCode, x.InstrumentGroup, x.SubType,
+                x.Id, x.Code, x.Name, x.ShortName, x.IsinCode, x.BloombergIsin, x.BloombergCode,
+                x.Sedol, x.CountryCode, x.InstrumentGroup, x.SubType,
                 x.IssuerId, x.Issuer?.Name, x.SubSectorId, x.SubSector?.Name, x.InstrumentUniverseId, x.InstrumentUniverse?.Name,
-                x.CurrencyId, x.Currency.Code, x.MarketCode, x.LotSize,
+                x.CurrencyId, x.Currency.Code, x.MarketCode, x.LotSize, x.LotInShare,
                 x.CouponRatePct, x.IssueDate, x.MaturityDate, x.CouponFrequencyPerYear, x.InterestDaysBasis,
-                x.IsOffshore, x.IsActive, MapMeta(x)))
+                x.IsAffiliated, x.IsOffshore, x.IsActive, MapMeta(x)))
             .ToList();
     }
 
@@ -606,6 +818,12 @@ public sealed class ProductMiReferenceService(
     {
         if (string.IsNullOrWhiteSpace(req.Code) || string.IsNullOrWhiteSpace(req.Name))
             throw new ValidationException("Instrument Code and Name are required.");
+        if (req.IssueDate.HasValue && req.MaturityDate.HasValue && req.MaturityDate <= req.IssueDate)
+            throw new ValidationException("Maturity Date must be strictly after Issue Date.");
+        if (req.CouponRatePct.HasValue && (req.CouponRatePct < 0 || req.CouponRatePct > 100))
+            throw new ValidationException("Coupon Rate % must be between 0 and 100.");
+        if (req.LotInShare.HasValue && req.LotInShare.Value <= 0)
+            throw new ValidationException("Lot In Share must be greater than zero.");
 
         var code = req.Code.Trim().ToUpperInvariant();
         if (await dbContext.MiInstruments.AnyAsync(x => x.Code == code && x.Id != id, ct))
@@ -625,7 +843,12 @@ public sealed class ProductMiReferenceService(
 
         entity.Code = code;
         entity.Name = req.Name.Trim();
+        entity.ShortName = req.ShortName?.Trim();
         entity.IsinCode = req.IsinCode?.Trim().ToUpperInvariant();
+        entity.BloombergIsin = req.BloombergIsin?.Trim().ToUpperInvariant();
+        entity.BloombergCode = req.BloombergCode?.Trim().ToUpperInvariant();
+        entity.Sedol = req.Sedol?.Trim().ToUpperInvariant();
+        entity.CountryCode = string.IsNullOrWhiteSpace(req.CountryCode) ? "ID" : req.CountryCode.Trim().ToUpperInvariant();
         entity.InstrumentGroup = req.InstrumentGroup;
         entity.SubType = req.SubType;
         entity.IssuerId = req.IssuerId;
@@ -634,11 +857,13 @@ public sealed class ProductMiReferenceService(
         entity.CurrencyId = req.CurrencyId;
         entity.MarketCode = string.IsNullOrWhiteSpace(req.MarketCode) ? "IDX" : req.MarketCode.Trim().ToUpperInvariant();
         entity.LotSize = req.LotSize > 0 ? req.LotSize : (req.InstrumentGroup == MiInstrumentGroup.Equity ? 100 : 1);
+        entity.LotInShare = req.LotInShare is > 0 ? req.LotInShare.Value : (req.InstrumentGroup == MiInstrumentGroup.Equity ? 100 : 1);
         entity.CouponRatePct = req.CouponRatePct;
         entity.IssueDate = req.IssueDate;
         entity.MaturityDate = req.MaturityDate;
         entity.CouponFrequencyPerYear = req.CouponFrequencyPerYear;
         entity.InterestDaysBasis = req.InterestDaysBasis;
+        entity.IsAffiliated = req.IsAffiliated;
         entity.IsOffshore = req.IsOffshore;
         entity.IsActive = req.IsActive;
 
@@ -703,13 +928,24 @@ public sealed class ProductMiReferenceService(
         if (status.HasValue) q = q.Where(x => x.ApprovalStatus == status.Value);
         if (date.HasValue) q = q.Where(x => x.PriceDate == date.Value);
         return (await q.OrderByDescending(x => x.PriceDate).ThenBy(x => x.Instrument.Code).ToListAsync(ct))
-            .Select(x => new MiClosePriceDto(x.Id, x.PriceDate, x.InstrumentId, x.Instrument.Code, x.Instrument.Name, x.PriceSource, x.ClosePrice, x.BidPrice, x.AskPrice, x.DirtyPrice, x.AccruedInterest, MapMeta(x)))
+            .Select(x => new MiClosePriceDto(
+                x.Id, x.PriceDate, x.InstrumentId, x.Instrument.Code, x.Instrument.Name, x.PriceSource,
+                x.ClosePrice, x.LowPrice, x.HighPrice, x.BidPrice, x.AskPrice, x.DirtyPrice, x.AccruedInterest, MapMeta(x)))
             .ToList();
     }
 
     public async Task<MiClosePriceDto> SaveClosePriceAsync(Guid? id, SaveMiClosePriceRequest req, CancellationToken ct)
     {
         if (req.ClosePrice <= 0) throw new ValidationException("Close Price must be greater than zero.");
+        if (req.LowPrice.HasValue && req.LowPrice.Value < 0) throw new ValidationException("Low Price cannot be negative.");
+        if (req.HighPrice.HasValue && req.HighPrice.Value < 0) throw new ValidationException("High Price cannot be negative.");
+        if (req.LowPrice.HasValue && req.HighPrice.HasValue && req.LowPrice.Value > req.HighPrice.Value)
+            throw new ValidationException("Low Price cannot exceed High Price.");
+        if (req.LowPrice.HasValue && req.ClosePrice < req.LowPrice.Value)
+            throw new ValidationException("Close Price cannot be lower than Low Price.");
+        if (req.HighPrice.HasValue && req.ClosePrice > req.HighPrice.Value)
+            throw new ValidationException("Close Price cannot exceed High Price.");
+
         var e = id.HasValue
             ? await dbContext.MiClosePrices.FirstOrDefaultAsync(x => x.Id == id.Value, ct) ?? throw new NotFoundException("Close price not found.")
             : new MiClosePrice { Id = Guid.NewGuid(), DocumentNumber = await sequenceService.NextAsync("MI_CLOSEPRICE", "CPR", ct: ct) };
@@ -718,6 +954,8 @@ public sealed class ProductMiReferenceService(
         e.InstrumentId = req.InstrumentId;
         e.PriceSource = req.PriceSource;
         e.ClosePrice = req.ClosePrice;
+        e.LowPrice = req.LowPrice;
+        e.HighPrice = req.HighPrice;
         e.BidPrice = req.BidPrice;
         e.AskPrice = req.AskPrice;
         e.DirtyPrice = req.DirtyPrice;

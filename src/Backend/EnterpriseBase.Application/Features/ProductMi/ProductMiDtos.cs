@@ -25,6 +25,13 @@ public sealed record MiApprovableMeta(
 // =========================================================================
 // Cluster A — Reference & Market Data DTOs
 // =========================================================================
+public sealed record MiMasterValueDto(
+    Guid Id, string TypeCode, string Code, string DescOne, string? DescTwo,
+    int Priority, decimal? Score, bool IsHighRisk, bool IsActive, MiApprovableMeta Workflow);
+public sealed record SaveMiMasterValueRequest(
+    string TypeCode, string Code, string DescOne, string? DescTwo,
+    int Priority, decimal? Score, bool IsHighRisk, bool IsActive = true, bool SubmitImmediately = false);
+
 public sealed record MiCurrencyDto(
     Guid Id, string Code, string Name, string? Symbol, int DecimalPrecision, bool IsBaseCurrency, MiApprovableMeta Workflow);
 public sealed record SaveMiCurrencyRequest(
@@ -49,30 +56,63 @@ public sealed record SaveMiDepartmentRequest(Guid? CompanyId, string Code, strin
 
 public sealed record MiBankDto(
     Guid Id, string Code, string Name, string? SwiftCode, string? BiCode,
+    string CountryCode, string? SapCustId,
     MiInterestDaysBasis InterestDaysBasis, MiInterestPaymentType InterestPaymentType, int? SpecificPaymentDay,
     bool IsCustodian, bool IsTimeDepositEligible, MiApprovableMeta Workflow);
 public sealed record SaveMiBankRequest(
     string Code, string Name, string? SwiftCode, string? BiCode,
     MiInterestDaysBasis InterestDaysBasis, MiInterestPaymentType InterestPaymentType, int? SpecificPaymentDay,
-    bool IsCustodian, bool IsTimeDepositEligible, bool SubmitImmediately = false);
+    bool IsCustodian, bool IsTimeDepositEligible, bool SubmitImmediately = false,
+    string? CountryCode = "ID", string? SapCustId = null);
 
 public sealed record MiBankBranchDto(
-    Guid Id, Guid BankId, string BankCode, string BankName, string BranchCode, string Name, string? City, string? Address, MiApprovableMeta Workflow);
+    Guid Id, Guid BankId, string BankCode, string BankName, bool BankIsCustodian,
+    string BranchCode, string Name, string? City, string? Address, bool IsDefaultBankBranch, MiApprovableMeta Workflow);
 public sealed record SaveMiBankBranchRequest(
-    Guid BankId, string BranchCode, string Name, string? City, string? Address, bool SubmitImmediately = false);
+    Guid BankId, string BranchCode, string Name, string? City, string? Address, bool SubmitImmediately = false,
+    bool IsDefaultBankBranch = false);
 
 public sealed record MiCounterpartDto(
-    Guid Id, string Code, string Name, MiCounterpartType CounterpartType, string? Npwp, string? BicCode, string? Email, string? Phone, string? Address, MiApprovableMeta Workflow);
+    Guid Id, string Code, string Name, MiCounterpartType CounterpartType,
+    string? OffshoreName, string? SinvestCode, string? MarketCode,
+    int DecimalPlaces, MiRoundingMode RoundingMode,
+    decimal? StampDutyFee, decimal? LimitTransactionStampDuty,
+    string? ContactPerson, string? Fax, string? Description,
+    string CountryCode, Guid? CurrencyId, string? CurrencyCode,
+    string? SafekeepingAccountNo, string? PlaceOfSettlement,
+    string? Npwp, string? BicCode, string? Email, string? Phone, string? Address, MiApprovableMeta Workflow);
 public sealed record SaveMiCounterpartRequest(
-    string Code, string Name, MiCounterpartType CounterpartType, string? Npwp, string? BicCode, string? Email, string? Phone, string? Address, bool SubmitImmediately = false);
+    string Code, string Name, MiCounterpartType CounterpartType, string? Npwp, string? BicCode, string? Email, string? Phone, string? Address, bool SubmitImmediately = false,
+    string? OffshoreName = null, string? SinvestCode = null, string? MarketCode = null,
+    int DecimalPlaces = 2, MiRoundingMode RoundingMode = MiRoundingMode.HalfUp,
+    decimal? StampDutyFee = null, decimal? LimitTransactionStampDuty = null,
+    string? ContactPerson = null, string? Fax = null, string? Description = null,
+    string? CountryCode = "ID", Guid? CurrencyId = null,
+    string? SafekeepingAccountNo = null, string? PlaceOfSettlement = null);
 
 public sealed record MiCounterpartCommissionDto(
-    Guid Id, DateOnly EffectiveDate, Guid CounterpartId, string CounterpartLabel, Guid? FundId, string? FundCode,
-    Guid CurrencyId, string CurrencyCode, MiBoardType BoardType,
-    decimal BrokerageFeePct, decimal CommissionPct, decimal LevyPct, decimal KpeiPct, decimal VatPct, decimal WhtPct, MiApprovableMeta Workflow);
+    Guid Id, string? CommissionCode, DateOnly EffectiveDate, Guid CounterpartId, string CounterpartLabel, Guid? FundId, string? FundCode,
+    Guid CurrencyId, string CurrencyCode, MiBoardType BoardType, bool DefaultTax,
+    decimal BrokerageFeePct, decimal CommissionPct, decimal LevyPct, decimal KpeiPct, decimal VatPct, decimal WhtPct,
+    decimal IncomeTaxSellPct, string? OtcType, decimal? OtcValue,
+    MiRoundingMode RoundingCommission, int DecimalCommission,
+    MiRoundingMode RoundingLevy, int DecimalLevy,
+    MiRoundingMode RoundingKpei, int DecimalKpei,
+    MiRoundingMode RoundingVat, int DecimalVat,
+    MiRoundingMode RoundingWht, int DecimalWht,
+    MiRoundingMode RoundingIncomeTaxSell, int DecimalIncomeTaxSell,
+    MiApprovableMeta Workflow);
 public sealed record SaveMiCounterpartCommissionRequest(
     DateOnly EffectiveDate, Guid CounterpartId, Guid? FundId, Guid CurrencyId, MiBoardType BoardType,
-    decimal BrokerageFeePct, decimal CommissionPct, decimal LevyPct, decimal KpeiPct, decimal VatPct, decimal WhtPct, bool SubmitImmediately = false);
+    decimal BrokerageFeePct, decimal CommissionPct, decimal LevyPct, decimal KpeiPct, decimal VatPct, decimal WhtPct, bool SubmitImmediately = false,
+    string? CommissionCode = null, bool DefaultTax = true, decimal IncomeTaxSellPct = 0.10m,
+    string? OtcType = null, decimal? OtcValue = null,
+    MiRoundingMode RoundingCommission = MiRoundingMode.HalfUp, int DecimalCommission = 2,
+    MiRoundingMode RoundingLevy = MiRoundingMode.HalfUp, int DecimalLevy = 2,
+    MiRoundingMode RoundingKpei = MiRoundingMode.HalfUp, int DecimalKpei = 2,
+    MiRoundingMode RoundingVat = MiRoundingMode.HalfUp, int DecimalVat = 2,
+    MiRoundingMode RoundingWht = MiRoundingMode.HalfUp, int DecimalWht = 2,
+    MiRoundingMode RoundingIncomeTaxSell = MiRoundingMode.HalfUp, int DecimalIncomeTaxSell = 2);
 
 // Instruments & Market Data
 public sealed record MiHoldingDto(Guid Id, string Code, string Name, MiApprovableMeta Workflow);
@@ -89,16 +129,19 @@ public sealed record MiInstrumentUniverseDto(Guid Id, string Code, string Name, 
 public sealed record SaveMiInstrumentUniverseRequest(string Code, string Name, string? Description, bool SubmitImmediately = false);
 
 public sealed record MiInstrumentDto(
-    Guid Id, string Code, string Name, string? IsinCode, MiInstrumentGroup InstrumentGroup, MiInstrumentSubType SubType,
+    Guid Id, string Code, string Name, string? ShortName, string? IsinCode, string? BloombergIsin, string? BloombergCode,
+    string? Sedol, string CountryCode, MiInstrumentGroup InstrumentGroup, MiInstrumentSubType SubType,
     Guid? IssuerId, string? IssuerName, Guid? SubSectorId, string? SubSectorName, Guid? InstrumentUniverseId, string? UniverseName,
-    Guid CurrencyId, string CurrencyCode, string MarketCode, int LotSize,
+    Guid CurrencyId, string CurrencyCode, string MarketCode, int LotSize, int LotInShare,
     decimal? CouponRatePct, DateOnly? IssueDate, DateOnly? MaturityDate, int? CouponFrequencyPerYear,
-    MiInterestDaysBasis? InterestDaysBasis, bool IsOffshore, bool IsActive, MiApprovableMeta Workflow);
+    MiInterestDaysBasis? InterestDaysBasis, bool IsAffiliated, bool IsOffshore, bool IsActive, MiApprovableMeta Workflow);
 public sealed record SaveMiInstrumentRequest(
     string Code, string Name, string? IsinCode, MiInstrumentGroup InstrumentGroup, MiInstrumentSubType SubType,
     Guid? IssuerId, Guid? SubSectorId, Guid? InstrumentUniverseId, Guid CurrencyId, string MarketCode, int LotSize,
     decimal? CouponRatePct, DateOnly? IssueDate, DateOnly? MaturityDate, int? CouponFrequencyPerYear,
-    MiInterestDaysBasis? InterestDaysBasis, bool IsOffshore, bool IsActive, bool SubmitImmediately = false);
+    MiInterestDaysBasis? InterestDaysBasis, bool IsOffshore, bool IsActive, bool SubmitImmediately = false,
+    string? ShortName = null, string? BloombergIsin = null, string? BloombergCode = null,
+    string? Sedol = null, string? CountryCode = "ID", int? LotInShare = null, bool IsAffiliated = false);
 
 public sealed record MiInstrumentSyariahDto(Guid Id, DateOnly EffectiveDate, Guid InstrumentId, string InstrumentCode, string InstrumentName, string PeriodLabel, bool IsSyariahCompliant, MiApprovableMeta Workflow);
 public sealed record SaveMiInstrumentSyariahRequest(DateOnly EffectiveDate, Guid InstrumentId, string PeriodLabel, bool IsSyariahCompliant, bool SubmitImmediately = false);
@@ -108,9 +151,11 @@ public sealed record SaveMiBenchmarkIndexRequest(DateOnly IndexDate, string Inde
 
 public sealed record MiClosePriceDto(
     Guid Id, DateOnly PriceDate, Guid InstrumentId, string InstrumentCode, string InstrumentName,
-    MiPriceSource PriceSource, decimal ClosePrice, decimal? BidPrice, decimal? AskPrice, decimal? DirtyPrice, decimal? AccruedInterest, MiApprovableMeta Workflow);
+    MiPriceSource PriceSource, decimal ClosePrice, decimal? LowPrice, decimal? HighPrice,
+    decimal? BidPrice, decimal? AskPrice, decimal? DirtyPrice, decimal? AccruedInterest, MiApprovableMeta Workflow);
 public sealed record SaveMiClosePriceRequest(
-    DateOnly PriceDate, Guid InstrumentId, MiPriceSource PriceSource, decimal ClosePrice, decimal? BidPrice, decimal? AskPrice, decimal? DirtyPrice, decimal? AccruedInterest, bool SubmitImmediately = false);
+    DateOnly PriceDate, Guid InstrumentId, MiPriceSource PriceSource, decimal ClosePrice, decimal? BidPrice, decimal? AskPrice, decimal? DirtyPrice, decimal? AccruedInterest, bool SubmitImmediately = false,
+    decimal? LowPrice = null, decimal? HighPrice = null);
 
 public sealed record MiInternalClosePriceDto(
     Guid Id, DateOnly PriceDate, Guid FundId, string FundCode, Guid InstrumentId, string InstrumentCode, string InstrumentName,
@@ -179,11 +224,13 @@ public sealed record SaveMiFundRequest(
 
 public sealed record MiFundCashAccountDto(
     Guid Id, Guid FundId, string FundCode, Guid BankId, string BankName, Guid? BankBranchId, string? BankBranchName,
-    Guid CurrencyId, string CurrencyCode, string AccountNumber, string AccountName, MiCashAccountPurpose Purpose,
+    Guid CurrencyId, string CurrencyCode, Guid? AgentId, string? AgentCode, string? AgentName,
+    string AccountNumber, string AccountName, MiCashAccountPurpose Purpose,
     bool IsPublic, bool IsDefaultInvestment, MiApprovableMeta Workflow);
 public sealed record SaveMiFundCashAccountRequest(
     Guid FundId, Guid BankId, Guid? BankBranchId, Guid CurrencyId, string AccountNumber, string AccountName,
-    MiCashAccountPurpose Purpose, bool IsPublic, bool IsDefaultInvestment, bool SubmitImmediately = false);
+    MiCashAccountPurpose Purpose, bool IsPublic, bool IsDefaultInvestment, bool SubmitImmediately = false,
+    Guid? AgentId = null);
 
 public sealed record MiFundMultiShareClassDto(
     Guid Id, DateOnly EffectiveDate, Guid ParentFundId, string ParentFundCode, Guid ChildFundId, string ChildFundCode,
@@ -193,10 +240,21 @@ public sealed record SaveMiFundMultiShareClassRequest(
 
 public sealed record MiAgentDto(
     Guid Id, string AgentCode, string Name, MiAgentType AgentType, string? Email, string? Phone, string? Fax, string? Address,
-    string? Npwp, Guid? BankId, string? BankName, string? BankAccountNo, bool IsActive, MiApprovableMeta Workflow);
+    string? Npwp, Guid? BankId, string? BankName, string? BankAccountNo, bool IsActive,
+    string? ManagementFeeCalculation, string? SharingFeeCalculation,
+    bool UsePph23, bool UsePph21, bool UsePpn,
+    DateOnly? ActiveDate, string? AgentLevel, string? AgentGroup,
+    Guid? ParentAgentId, string? ParentAgentCode, string? ParentAgentName,
+    DateOnly? ParentEffectiveDate, int Depth, bool AllowedFifo, string? Description,
+    MiApprovableMeta Workflow);
 public sealed record SaveMiAgentRequest(
     string AgentCode, string Name, MiAgentType AgentType, string? Email, string? Phone, string? Fax, string? Address,
-    string? Npwp, Guid? BankId, string? BankAccountNo, bool IsActive, bool SubmitImmediately = false);
+    string? Npwp, Guid? BankId, string? BankAccountNo, bool IsActive, bool SubmitImmediately = false,
+    string? ManagementFeeCalculation = null, string? SharingFeeCalculation = null,
+    bool UsePph23 = false, bool UsePph21 = false, bool UsePpn = false,
+    DateOnly? ActiveDate = null, string? AgentLevel = null, string? AgentGroup = null,
+    Guid? ParentAgentId = null, DateOnly? ParentEffectiveDate = null, int Depth = 0,
+    bool AllowedFifo = true, string? Description = null);
 
 public sealed record MiAgentFeeRuleDto(
     Guid Id, Guid AgentId, string AgentCode, string AgentName, Guid? FundId, string? FundCode,
@@ -257,7 +315,8 @@ public sealed record MiClientIndividualProfileDto(
     string? OfficeCountry = "ID", string? OfficeProvince = null, string? OfficeCity = null,
     string? OfficeDistrict = null, string? OfficeSubDistrict = null, string? OfficeZipCode = null,
     string? OfficeAddress = null, string? OfficePhone = null,
-    bool IsUsPerson = false, string? FatcaStatus = null, string? TinNumber = null, string? ForeignTinNumber = null, string? TinIssuanceCountry = null);
+    bool IsUsPerson = false, string? FatcaStatus = null, string? TinNumber = null, string? ForeignTinNumber = null, string? TinIssuanceCountry = null,
+    string? SpouseName = null);
 
 public sealed record MiClientInstitutionProfileDto(
     string CompanyName, string? DeedNumber, DateOnly? DeedDate, string? NpwpNumber, string? NibNumber, string DomicileCountry,
@@ -280,10 +339,11 @@ public sealed record MiClientInstitutionProfileDto(
 public sealed record MiClientBankAccountDto(
     Guid Id, Guid BankId, string BankName, Guid? BankBranchId, string? BankBranchName,
     Guid CurrencyId, string CurrencyCode, string AccountNumber, string AccountHolderName,
-    string? BicCode, string? BiMemberCode, bool IsDefaultRedemption);
+    string? BicCode, string? BiMemberCode, bool IsDefaultRedemption,
+    bool ActiveStatus = true, int NoBank = 1);
 public sealed record SaveMiClientBankAccountInput(
     Guid BankId, Guid? BankBranchId, Guid CurrencyId, string AccountNumber, string AccountHolderName, bool IsDefaultRedemption,
-    string? BicCode = null, string? BiMemberCode = null);
+    string? BicCode = null, string? BiMemberCode = null, bool ActiveStatus = true);
 
 public sealed record MiClientBeneficialOwnerDto(
     Guid Id, string BoKind, string FullName, string? Relationship, string? IdentityType, string? IdentityNumber, DateOnly? IdentityExpDate,
@@ -309,10 +369,12 @@ public sealed record SaveMiClientFamilyMemberInput(
 
 public sealed record MiClientHeirDto(
     Guid Id, string FullName, string Relationship, string? IdentityType, string? IdentityNumber,
-    string? PhoneNumber, decimal? AllocationPct, string? Address);
+    string? PhoneNumber, decimal? AllocationPct, string? Address,
+    string? RelationshipOther = null, string? Email = null);
 public sealed record SaveMiClientHeirInput(
     string FullName, string Relationship, string? IdentityType = null, string? IdentityNumber = null,
-    string? PhoneNumber = null, decimal? AllocationPct = null, string? Address = null);
+    string? PhoneNumber = null, decimal? AllocationPct = null, string? Address = null,
+    string? RelationshipOther = null, string? Email = null);
 
 public sealed record MiClientShareholderDto(
     Guid Id, string ShareholderType, string FullName, string? Nationality, string? IdentityOrNibNumber,
@@ -408,3 +470,11 @@ public sealed record GenerateWeightedRiskProfileRequest(
     decimal Factor4Score, // Individual: Channel (1-5)    | Institution: Domicile (1-5)
     decimal? Factor5Score = null, // Institution only: Channel (1-5)
     string? Notes = null);
+
+public sealed record MiTextExportFileDto(string FileName, string ContentType, string Content, int RowCount);
+public sealed record BulkSidIfuaImportRequest(MiInvestorType InvestorType, string RawText);
+public sealed record BulkSidIfuaImportResultDto(int UpdatedCount, int SkippedCount, IReadOnlyList<string> Messages);
+public sealed record BatchRiskProfileRequest(DateOnly PositionDate, MiInvestorType InvestorType, IReadOnlyList<Guid>? ClientIds = null);
+public sealed record BatchRiskProfileRowDto(
+    DateOnly PositionDate, Guid FundClientId, string ClientCode, string? SidNumber, string? IfuaNumber, string DisplayName,
+    string? OccupationOrCompanyType, decimal WeightedScore, string RiskProfileCode, string RiskProfileName);

@@ -87,6 +87,8 @@ public class MiFundCashAccount : ApprovableEntity<Guid>
     public MiBankBranch? BankBranch { get; set; }
     public Guid CurrencyId { get; set; }
     public MiCurrency Currency { get; set; } = null!;
+    public Guid? AgentId { get; set; } // Freedcamp #66229935 Selling Agent binding
+    public MiAgent? Agent { get; set; }
 
     public string AccountNumber { get; set; } = string.Empty;
     public string AccountName { get; set; } = string.Empty;
@@ -121,6 +123,23 @@ public class MiAgent : ApprovableEntity<Guid>
     public string? BankAccountNo { get; set; }
     public bool IsActive { get; set; } = true;
 
+    // Freedcamp #62886981: Fee calculation, tax flags & agent hierarchy
+    public string? ManagementFeeCalculation { get; set; } // DailyNav, AverageNav, NetNav
+    public string? SharingFeeCalculation { get; set; } // DailyAum, MonthlyAum, NetFee
+    public bool UsePph23 { get; set; }
+    public bool UsePph21 { get; set; }
+    public bool UsePpn { get; set; }
+    public DateOnly? ActiveDate { get; set; }
+    public string? AgentLevel { get; set; } // HQ, Region, Branch, Team, Individual
+    public string? AgentGroup { get; set; } // Internal, BankAPERD, FintechAPERD, SecuritiesAPERD
+    public Guid? ParentAgentId { get; set; }
+    public MiAgent? ParentAgent { get; set; }
+    public DateOnly? ParentEffectiveDate { get; set; }
+    public int Depth { get; set; }
+    public bool AllowedFifo { get; set; } = true;
+    public string? Description { get; set; }
+
+    public ICollection<MiAgent> ChildAgents { get; set; } = [];
     public ICollection<MiAgentFeeRule> FeeRules { get; set; } = [];
 }
 
@@ -278,6 +297,7 @@ public class MiFundClientIndividualProfile : AuditableEntity<Guid>
     public string? MaritalStatus { get; set; }
     public string? Education { get; set; }
     public string? MothersMaidenName { get; set; }
+    public string? SpouseName { get; set; } // Freedcamp #68214536
     public string Nationality { get; set; } = "ID";
     public string? Email { get; set; }
     public string? PhoneNumber { get; set; }
@@ -440,6 +460,8 @@ public class MiFundClientBankAccount : AuditableEntity<Guid>
     public string AccountHolderName { get; set; } = string.Empty;
     public string? BicCode { get; set; }
     public string? BiMemberCode { get; set; }
+    public bool ActiveStatus { get; set; } = true; // Freedcamp #63436235
+    public int NoBank { get; set; } = 1; // Sequential per client
     public bool IsDefaultRedemption { get; set; }
 }
 
@@ -497,6 +519,8 @@ public class MiFundClientHeir : AuditableEntity<Guid>
     public MiFundClient FundClient { get; set; } = null!;
     public string FullName { get; set; } = string.Empty;
     public string Relationship { get; set; } = string.Empty;
+    public string? RelationshipOther { get; set; } // Freedcamp #63436235
+    public string? Email { get; set; } // Freedcamp #63436235
     public string? IdentityType { get; set; }
     public string? IdentityNumber { get; set; }
     public string? PhoneNumber { get; set; }

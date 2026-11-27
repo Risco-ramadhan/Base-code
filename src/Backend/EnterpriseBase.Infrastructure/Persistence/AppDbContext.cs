@@ -26,6 +26,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     // ProductMI Fase 1 — Cluster A: Reference & Market Data
     public DbSet<DocumentSequence> DocumentSequences => Set<DocumentSequence>();
+    public DbSet<MiMasterValue> MiMasterValues => Set<MiMasterValue>();
     public DbSet<MiCurrency> MiCurrencies => Set<MiCurrency>();
     public DbSet<MiCurrencyRate> MiCurrencyRates => Set<MiCurrencyRate>();
     public DbSet<MiMarketHoliday> MiMarketHolidays => Set<MiMarketHoliday>();

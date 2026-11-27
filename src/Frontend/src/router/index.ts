@@ -68,6 +68,12 @@ const router = createRouter({
         },
         // ProductMI Fase 1 Routes
         {
+          path: 'mi/master-values',
+          name: 'mi-master-values',
+          component: resolveClientView('MiMasterValuesView.vue', () => import('@/views/mi/MiMasterValuesView.vue')),
+          meta: { title: 'Master Value', permission: 'MI.Reference.View', module: 'MiMasterData' },
+        },
+        {
           path: 'mi/reference',
           name: 'mi-reference',
           component: resolveClientView('MiReferenceView.vue', () => import('@/views/mi/MiReferenceView.vue')),

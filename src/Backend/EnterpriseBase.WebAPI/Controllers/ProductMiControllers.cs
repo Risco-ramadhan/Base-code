@@ -17,6 +17,32 @@ namespace EnterpriseBase.WebAPI.Controllers;
 [RequiresClientModule(ClientModules.MiMasterData)]
 public sealed class MiReferenceController(ProductMiReferenceService svc) : ControllerBase
 {
+    [HttpGet("master-values")]
+    [HasPermission(Permissions.MiReference.View)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<MiMasterValueDto>>>> GetMasterValues(
+        [FromQuery] string? typeCode, [FromQuery] ApprovalStatus? status, [FromQuery] string? search, [FromQuery] bool? onlyActive, CancellationToken ct)
+        => Ok(ApiResponse<IReadOnlyList<MiMasterValueDto>>.Ok(await svc.GetMasterValuesAsync(typeCode, status, search, onlyActive, ct)));
+
+    [HttpGet("master-values/types")]
+    [HasPermission(Permissions.MiReference.View)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<string>>>> GetMasterValueTypes(CancellationToken ct)
+        => Ok(ApiResponse<IReadOnlyList<string>>.Ok(await svc.GetMasterValueTypesAsync(ct)));
+
+    [HttpPost("master-values")]
+    [HasPermission(Permissions.MiReference.Manage)]
+    public async Task<ActionResult<ApiResponse<MiMasterValueDto>>> CreateMasterValue([FromBody] SaveMiMasterValueRequest req, CancellationToken ct)
+        => StatusCode(201, ApiResponse<MiMasterValueDto>.Ok(await svc.SaveMasterValueAsync(null, req, ct), "Master value saved."));
+
+    [HttpPut("master-values/{id:guid}")]
+    [HasPermission(Permissions.MiReference.Manage)]
+    public async Task<ActionResult<ApiResponse<MiMasterValueDto>>> UpdateMasterValue(Guid id, [FromBody] SaveMiMasterValueRequest req, CancellationToken ct)
+        => Ok(ApiResponse<MiMasterValueDto>.Ok(await svc.SaveMasterValueAsync(id, req, ct), "Master value updated."));
+
+    [HttpPost("master-values/{id:guid}/workflow/{actionName}")]
+    [HasPermission(Permissions.MiReference.Approve)]
+    public async Task<ActionResult<ApiResponse<MiMasterValueDto>>> WorkflowMasterValue(Guid id, string actionName, [FromBody] MiWorkflowActionRequest? req, CancellationToken ct)
+        => Ok(ApiResponse<MiMasterValueDto>.Ok(await svc.WorkflowMasterValueAsync(id, actionName, req?.Remarks, ct), $"Master value workflow '{actionName}' completed."));
+
     [HttpGet("currencies")]
     [HasPermission(Permissions.MiReference.View)]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<MiCurrencyDto>>>> GetCurrencies([FromQuery] ApprovalStatus? status, [FromQuery] string? search, CancellationToken ct)
@@ -122,6 +148,11 @@ public sealed class MiReferenceController(ProductMiReferenceService svc) : Contr
     public async Task<ActionResult<ApiResponse<MiBankBranchDto>>> CreateBankBranch([FromBody] SaveMiBankBranchRequest req, CancellationToken ct)
         => StatusCode(201, ApiResponse<MiBankBranchDto>.Ok(await svc.SaveBankBranchAsync(null, req, ct), "Bank branch saved."));
 
+    [HttpPut("bank-branches/{id:guid}")]
+    [HasPermission(Permissions.MiReference.Manage)]
+    public async Task<ActionResult<ApiResponse<MiBankBranchDto>>> UpdateBankBranch(Guid id, [FromBody] SaveMiBankBranchRequest req, CancellationToken ct)
+        => Ok(ApiResponse<MiBankBranchDto>.Ok(await svc.SaveBankBranchAsync(id, req, ct), "Bank branch updated."));
+
     [HttpPost("bank-branches/{id:guid}/workflow/{actionName}")]
     [HasPermission(Permissions.MiReference.Approve)]
     public async Task<ActionResult<ApiResponse<MiBankBranchDto>>> WorkflowBankBranch(Guid id, string actionName, [FromBody] MiWorkflowActionRequest? req, CancellationToken ct)
@@ -137,6 +168,11 @@ public sealed class MiReferenceController(ProductMiReferenceService svc) : Contr
     public async Task<ActionResult<ApiResponse<MiCounterpartDto>>> CreateCounterpart([FromBody] SaveMiCounterpartRequest req, CancellationToken ct)
         => StatusCode(201, ApiResponse<MiCounterpartDto>.Ok(await svc.SaveCounterpartAsync(null, req, ct), "Counterpart saved."));
 
+    [HttpPut("counterparts/{id:guid}")]
+    [HasPermission(Permissions.MiReference.Manage)]
+    public async Task<ActionResult<ApiResponse<MiCounterpartDto>>> UpdateCounterpart(Guid id, [FromBody] SaveMiCounterpartRequest req, CancellationToken ct)
+        => Ok(ApiResponse<MiCounterpartDto>.Ok(await svc.SaveCounterpartAsync(id, req, ct), "Counterpart updated."));
+
     [HttpPost("counterparts/{id:guid}/workflow/{actionName}")]
     [HasPermission(Permissions.MiReference.Approve)]
     public async Task<ActionResult<ApiResponse<MiCounterpartDto>>> WorkflowCounterpart(Guid id, string actionName, [FromBody] MiWorkflowActionRequest? req, CancellationToken ct)
@@ -151,6 +187,11 @@ public sealed class MiReferenceController(ProductMiReferenceService svc) : Contr
     [HasPermission(Permissions.MiReference.Manage)]
     public async Task<ActionResult<ApiResponse<MiCounterpartCommissionDto>>> CreateCommission([FromBody] SaveMiCounterpartCommissionRequest req, CancellationToken ct)
         => StatusCode(201, ApiResponse<MiCounterpartCommissionDto>.Ok(await svc.SaveCounterpartCommissionAsync(null, req, ct), "Commission rule saved."));
+
+    [HttpPut("counterpart-commissions/{id:guid}")]
+    [HasPermission(Permissions.MiReference.Manage)]
+    public async Task<ActionResult<ApiResponse<MiCounterpartCommissionDto>>> UpdateCommission(Guid id, [FromBody] SaveMiCounterpartCommissionRequest req, CancellationToken ct)
+        => Ok(ApiResponse<MiCounterpartCommissionDto>.Ok(await svc.SaveCounterpartCommissionAsync(id, req, ct), "Commission rule updated."));
 
     [HttpPost("counterpart-commissions/{id:guid}/workflow/{actionName}")]
     [HasPermission(Permissions.MiReference.Approve)]
@@ -267,6 +308,11 @@ public sealed class MiInstrumentsController(ProductMiReferenceService svc) : Con
     public async Task<ActionResult<ApiResponse<MiClosePriceDto>>> SaveClosePrice([FromBody] SaveMiClosePriceRequest req, CancellationToken ct)
         => StatusCode(201, ApiResponse<MiClosePriceDto>.Ok(await svc.SaveClosePriceAsync(null, req, ct), "Close price saved."));
 
+    [HttpPut("close-prices/{id:guid}")]
+    [HasPermission(Permissions.MiInstruments.Manage)]
+    public async Task<ActionResult<ApiResponse<MiClosePriceDto>>> UpdateClosePrice(Guid id, [FromBody] SaveMiClosePriceRequest req, CancellationToken ct)
+        => Ok(ApiResponse<MiClosePriceDto>.Ok(await svc.SaveClosePriceAsync(id, req, ct), "Close price updated."));
+
     [HttpPost("close-prices/{id:guid}/workflow/{actionName}")]
     [HasPermission(Permissions.MiInstruments.Approve)]
     public async Task<ActionResult<ApiResponse<MiClosePriceDto>>> WorkflowClosePrice(Guid id, string actionName, [FromBody] MiWorkflowActionRequest? req, CancellationToken ct)
@@ -335,6 +381,11 @@ public sealed class MiFundsController(ProductMiFundAndKycService svc) : Controll
     [HasPermission(Permissions.MiFunds.Manage)]
     public async Task<ActionResult<ApiResponse<MiFundCashAccountDto>>> SaveCashAccount([FromBody] SaveMiFundCashAccountRequest req, CancellationToken ct)
         => StatusCode(201, ApiResponse<MiFundCashAccountDto>.Ok(await svc.SaveFundCashAccountAsync(null, req, ct), "Fund cash account saved."));
+
+    [HttpPut("cash-accounts/{id:guid}")]
+    [HasPermission(Permissions.MiFunds.Manage)]
+    public async Task<ActionResult<ApiResponse<MiFundCashAccountDto>>> UpdateCashAccount(Guid id, [FromBody] SaveMiFundCashAccountRequest req, CancellationToken ct)
+        => Ok(ApiResponse<MiFundCashAccountDto>.Ok(await svc.SaveFundCashAccountAsync(id, req, ct), "Fund cash account updated."));
 
     [HttpPost("cash-accounts/{id:guid}/workflow/{actionName}")]
     [HasPermission(Permissions.MiFunds.Approve)]
@@ -468,8 +519,9 @@ public sealed class MiClientsController(ProductMiFundAndKycService svc) : Contro
         [FromQuery] MiSalesChannel? salesChannel,
         [FromQuery] MiIfuaStatus? ifuaStatus,
         [FromQuery] string? search,
+        [FromQuery] string? viewMode,
         CancellationToken ct)
-        => Ok(ApiResponse<IReadOnlyList<MiFundClientListItemDto>>.Ok(await svc.GetClientsAsync(status, investorType, salesChannel, ifuaStatus, search, ct)));
+        => Ok(ApiResponse<IReadOnlyList<MiFundClientListItemDto>>.Ok(await svc.GetClientsAsync(status, investorType, salesChannel, ifuaStatus, search, ct, viewMode)));
 
     [HttpGet("{id:guid}")]
     [HasPermission(Permissions.MiClients.View)]
@@ -510,4 +562,24 @@ public sealed class MiClientsController(ProductMiFundAndKycService svc) : Contro
     [HasPermission(Permissions.MiClients.AssessRisk)]
     public async Task<ActionResult<ApiResponse<MiFundClientDetailDto>>> GenerateWeightedRiskProfile(Guid id, [FromBody] GenerateWeightedRiskProfileRequest req, CancellationToken ct)
         => Ok(ApiResponse<MiFundClientDetailDto>.Ok(await svc.GenerateWeightedRiskProfileAsync(id, req, ct), "Weighted KYC Risk Profile generated & synchronized."));
+
+    [HttpGet("export-sinvest")]
+    [HasPermission(Permissions.MiClients.View)]
+    public async Task<ActionResult<ApiResponse<MiTextExportFileDto>>> ExportSinvest(
+        [FromQuery] string exportType,
+        [FromQuery] MiInvestorType investorType,
+        [FromQuery] DateOnly dateFrom,
+        [FromQuery] DateOnly dateTo,
+        CancellationToken ct)
+        => Ok(ApiResponse<MiTextExportFileDto>.Ok(await svc.ExportSinvestClientsAsync(exportType, investorType, dateFrom, dateTo, ct), "S-INVEST PTP export generated."));
+
+    [HttpPost("import-sid-ifua")]
+    [HasPermission(Permissions.MiClients.Manage)]
+    public async Task<ActionResult<ApiResponse<BulkSidIfuaImportResultDto>>> ImportSidIfua([FromBody] BulkSidIfuaImportRequest req, CancellationToken ct)
+        => Ok(ApiResponse<BulkSidIfuaImportResultDto>.Ok(await svc.ImportSidIfuaTextAsync(req, ct), "Bulk SID/IFUA import processed."));
+
+    [HttpPost("batch-risk-profile")]
+    [HasPermission(Permissions.MiClients.AssessRisk)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<BatchRiskProfileRowDto>>>> BatchRiskProfile([FromBody] BatchRiskProfileRequest req, CancellationToken ct)
+        => Ok(ApiResponse<IReadOnlyList<BatchRiskProfileRowDto>>.Ok(await svc.BatchGenerateRiskProfileFromFcpAsync(req, ct), "Batch FCP Risk Profile generated."));
 }

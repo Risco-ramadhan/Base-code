@@ -7,13 +7,15 @@ import ApprovalTimelineDialog from '@/components/approval/ApprovalTimelineDialog
 import MiWorkflowActions from '@/components/mi/MiWorkflowActions.vue'
 import type { ApiResponse } from '@/types/api'
 import type {
-  MiFundClientListItem, MiFundClientDetail, MiAgent, MiBank, MiCurrency, MiRiskQuestionnaire,
+  MiFundClientListItem, MiFundClientDetail, MiAgent, MiBank, MiBankBranch, MiCurrency, MiRiskQuestionnaire,
+  MiMasterValue, MiTextExportFile, BulkSidIfuaImportResult, BatchRiskProfileRow,
   MiClientBankAccount, MiClientBeneficialOwner, MiClientFamilyMember, MiClientHeir,
   MiClientShareholder, MiClientKeyPerson, MiClientAgentAssignment, MiClientDocument
 } from '@/types/productMi'
 
 const snackbar = useSnackbarStore()
 const loading = ref(false)
+const filterViewMode = ref<'ALL' | 'SID' | 'IFUA' | 'PENDING_IFUA'>('ALL')
 const filterInvestorType = ref<string | null>(null)
 const filterChannel = ref<string | null>(null)
 const filterIfua = ref<string | null>(null)
@@ -23,8 +25,20 @@ const search = ref('')
 const clients = ref<MiFundClientListItem[]>([])
 const agents = ref<MiAgent[]>([])
 const banks = ref<MiBank[]>([])
+const bankBranches = ref<MiBankBranch[]>([])
 const currencies = ref<MiCurrency[]>([])
 const questionnaires = ref<MiRiskQuestionnaire[]>([])
+const masterValues = ref<MiMasterValue[]>([])
+
+const mvOptions = (typeCode: string, fallback: string[]) => {
+  const matched = masterValues.value
+    .filter(m => m.typeCode.toUpperCase() === typeCode.toUpperCase() && m.isActive)
+    .map(m => ({ title: `${m.code} — ${m.descOne}`, value: m.code }))
+  return matched.length ? matched : fallback.map(x => ({ title: x, value: x }))
+}
+
+const branchesForBank = (bankId?: string | null) =>
+  bankId ? bankBranches.value.filter(b => b.bankId === bankId) : []
 
 // KPI Summaries
 const indCount = computed(() => clients.value.filter(c => c.investorType === 'Individual').length)
@@ -54,7 +68,7 @@ const defaultIndividual = () => ({
   identityRegDate: null as string | null, identityExpDate: null as string | null, identityLifetime: true,
   npwpNumber: '', npwpRegDate: null as string | null,
   birthPlace: '', birthDate: null as string | null, birthCountry: 'ID',
-  gender: 'Male', religion: '', maritalStatus: 'Single', education: 'S1', mothersMaidenName: '',
+  gender: 'Male', religion: '', maritalStatus: 'Single', education: 'S1', mothersMaidenName: '', spouseName: '',
   nationality: 'ID', email: '', phoneNumber: '', mobilePhone: '', faxNumber: '',
   identityCountry: 'ID', identityProvince: '', identityCity: '', identityDistrict: '', identitySubDistrict: '', identityRt: '', identityRw: '', identityZipCode: '', identityAddress: '',
   correspondenceSameAsIdentity: true, correspondenceCountry: 'ID', correspondenceProvince: '', correspondenceCity: '', correspondenceDistrict: '', correspondenceSubDistrict: '', correspondenceRt: '', correspondenceRw: '', correspondenceZipCode: '', correspondenceAddress: '',
@@ -100,7 +114,7 @@ const createEmptyClientForm = () => ({
   individualProfile: defaultIndividual(),
   institutionProfile: defaultInstitution(),
   bankAccounts: banks.value.length && currencies.value.length
-    ? [{ bankId: banks.value[0].id, bankBranchId: null, currencyId: currencies.value[0].id, accountNumber: '', accountHolderName: '', bicCode: '', biMemberCode: '', isDefaultRedemption: true }] as MiClientBankAccount[]
+    ? [{ bankId: banks.value[0].id, bankBranchId: null, currencyId: currencies.value[0].id, accountNumber: '', accountHolderName: '', bicCode: '', biMemberCode: '', isDefaultRedemption: true, activeStatus: true, noBank: 1 }] as MiClientBankAccount[]
     : [] as MiClientBankAccount[],
   beneficialOwners: [] as MiClientBeneficialOwner[],
   familyMembers: [] as MiClientFamilyMember[],
@@ -177,10 +191,110 @@ const computedWeightedPreview = computed(() => {
   return (0.25 * (Number(f.factor1Score) + Number(f.factor2Score) + Number(f.factor3Score) + Number(f.factor4Score))).toFixed(2)
 })
 
+// Export S-INVEST PTP Dialog
+const exportDialog = ref(false)
+const exportMode = ref<'NewSID' | 'NewIFUA' | 'Amendment'>('NewSID')
+const exportInvestorType = ref<'Individual' | 'Institution'>('Individual')
+const exportDateFrom = ref(new Date(new Date().setFullYear(new Date().getFullYear() - 1)).toISOString().slice(0, 10))
+const exportDateTo = ref(new Date().toISOString().slice(0, 10))
+const exporting = ref(false)
+
+// Bulk Upload SID / IFUA Dialog
+const bulkSidDialog = ref(false)
+const bulkSidInvestorType = ref<'Individual' | 'Institution'>('Individual')
+const bulkSidRawText = ref('')
+const bulkSidLoading = ref(false)
+const bulkSidResult = ref<BulkSidIfuaImportResult | null>(null)
+
+// Batch Weighted Risk Profile from FCP Dialog
+const batchRiskDialog = ref(false)
+const batchRiskDate = ref(new Date().toISOString().slice(0, 10))
+const batchRiskType = ref<'Individual' | 'Institution'>('Individual')
+const batchRiskLoading = ref(false)
+const batchRiskRows = ref<BatchRiskProfileRow[]>([])
+
+const downloadTextFile = (file: MiTextExportFile) => {
+  const blob = new Blob([file.content], { type: file.contentType || 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = file.fileName
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+const runExportSinvest = async () => {
+  exporting.value = true
+  try {
+    const { data } = await api.get<ApiResponse<MiTextExportFile>>('/mi/clients/export-sinvest', {
+      params: {
+        exportType: exportMode.value,
+        investorType: exportInvestorType.value,
+        dateFrom: exportDateFrom.value,
+        dateTo: exportDateTo.value
+      }
+    })
+    downloadTextFile(data.data)
+    snackbar.notify(`Exported ${data.data.rowCount} records (${data.data.fileName}).`)
+    exportDialog.value = false
+  } catch (err: any) {
+    snackbar.notify(err?.response?.data?.message || 'Export S-INVEST failed', 'error')
+  } finally {
+    exporting.value = false
+  }
+}
+
+const onBulkSidFileSelected = (ev: Event) => {
+  const input = ev.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  const reader = new FileReader()
+  reader.onload = () => { bulkSidRawText.value = String(reader.result || '') }
+  reader.readAsText(file)
+}
+
+const runBulkSidImport = async () => {
+  if (!bulkSidRawText.value.trim()) { snackbar.notify('Please upload or paste SID/IFUA text content.', 'warning'); return }
+  bulkSidLoading.value = true
+  try {
+    const { data } = await api.post<ApiResponse<BulkSidIfuaImportResult>>('/mi/clients/import-sid-ifua', {
+      investorType: bulkSidInvestorType.value,
+      rawText: bulkSidRawText.value
+    })
+    bulkSidResult.value = data.data
+    snackbar.notify(`Bulk SID/IFUA finished: ${data.data.updatedCount} updated, ${data.data.skippedCount} skipped.`)
+    await loadClients()
+  } catch (err: any) {
+    snackbar.notify(err?.response?.data?.message || 'Bulk SID/IFUA upload failed', 'error')
+  } finally {
+    bulkSidLoading.value = false
+  }
+}
+
+const runBatchRiskProfile = async () => {
+  batchRiskLoading.value = true
+  try {
+    const { data } = await api.post<ApiResponse<BatchRiskProfileRow[]>>('/mi/clients/batch-risk-profile', {
+      positionDate: batchRiskDate.value,
+      investorType: batchRiskType.value
+    })
+    batchRiskRows.value = data.data
+    snackbar.notify(`Batch Weighted Risk Profile generated for ${data.data.length} investors from FCP.`)
+    await loadClients()
+  } catch (err: any) {
+    snackbar.notify(err?.response?.data?.message || 'Batch risk profile generation failed', 'error')
+  } finally {
+    batchRiskLoading.value = false
+  }
+}
+
 const loadClients = async () => {
   loading.value = true
   try {
     const params: Record<string, string> = {}
+    if (filterViewMode.value && filterViewMode.value !== 'ALL') params.viewMode = filterViewMode.value
     if (filterInvestorType.value) params.investorType = filterInvestorType.value
     if (filterChannel.value) params.salesChannel = filterChannel.value
     if (filterIfua.value) params.ifuaStatus = filterIfua.value
@@ -198,16 +312,20 @@ const loadClients = async () => {
 
 const loadLookups = async () => {
   try {
-    const [ag, b, c, q] = await Promise.all([
+    const [ag, b, br, c, q, mv] = await Promise.all([
       api.get<ApiResponse<MiAgent[]>>('/mi/funds/agents'),
       api.get<ApiResponse<MiBank[]>>('/mi/reference/banks'),
+      api.get<ApiResponse<MiBankBranch[]>>('/mi/reference/bank-branches'),
       api.get<ApiResponse<MiCurrency[]>>('/mi/reference/currencies'),
       api.get<ApiResponse<MiRiskQuestionnaire[]>>('/mi/compliance/questionnaires'),
+      api.get<ApiResponse<MiMasterValue[]>>('/mi/reference/master-values'),
     ])
     agents.value = ag.data.data
     banks.value = b.data.data
+    bankBranches.value = br.data.data
     currencies.value = c.data.data
     questionnaires.value = q.data.data
+    masterValues.value = mv.data.data
   } catch { /* ignore */ }
 }
 
@@ -247,7 +365,7 @@ const openEdit = async (id: string) => {
       kycStatementType: d.kycStatementType ?? 'Electronic', description: d.description ?? '', submitImmediately: false,
       individualProfile: d.individualProfile ? { ...defaultIndividual(), ...Object.fromEntries(Object.entries(d.individualProfile).map(([k, v]) => [k, v ?? (defaultIndividual() as any)[k]])) } as any : defaultIndividual(),
       institutionProfile: d.institutionProfile ? { ...defaultInstitution(), ...Object.fromEntries(Object.entries(d.institutionProfile).map(([k, v]) => [k, v ?? (defaultInstitution() as any)[k]])) } as any : defaultInstitution(),
-      bankAccounts: d.bankAccounts.map(b => ({ ...b, bicCode: b.bicCode ?? '', biMemberCode: b.biMemberCode ?? '' })),
+      bankAccounts: d.bankAccounts.map(b => ({ ...b, bicCode: b.bicCode ?? '', biMemberCode: b.biMemberCode ?? '', activeStatus: b.activeStatus ?? true })),
       beneficialOwners: d.beneficialOwners.map(bo => ({ ...bo })),
       familyMembers: d.familyMembers.map(f => ({ ...f })),
       heirs: d.heirs.map(h => ({ ...h })),
@@ -442,7 +560,10 @@ onMounted(async () => {
           Unified Individual &amp; Institution Investor Master with 3-Tier Addresses, Governance, FATCA/CRS, Watchlist Screening &amp; Risk Profile Sync.
         </p>
       </div>
-      <div class="d-flex ga-2">
+      <div class="d-flex flex-wrap ga-2">
+        <v-btn variant="outlined" color="secondary" prepend-icon="mdi-file-export-outline" @click="exportDialog = true">Export S-INVEST</v-btn>
+        <v-btn variant="outlined" color="info" prepend-icon="mdi-upload-outline" @click="bulkSidResult = null; bulkSidDialog = true">Upload SID/IFUA</v-btn>
+        <v-btn variant="outlined" color="warning" prepend-icon="mdi-shield-sync-outline" @click="batchRiskDialog = true">Batch Risk (FCP)</v-btn>
         <v-btn variant="tonal" prepend-icon="mdi-refresh" :loading="loading" @click="loadClients">Refresh</v-btn>
         <v-btn color="primary" prepend-icon="mdi-account-plus-outline" @click="openCreate">Register Fund Client</v-btn>
       </div>
@@ -486,6 +607,15 @@ onMounted(async () => {
 
     <!-- Filter Bar -->
     <v-card class="materio-card pa-4 mb-4">
+      <div class="d-flex flex-wrap align-center ga-2 mb-3">
+        <span class="text-caption font-weight-bold text-medium-emphasis mr-1">REGISTRY VIEW:</span>
+        <v-btn-toggle v-model="filterViewMode" color="primary" density="compact" variant="outlined" mandatory @update:model-value="loadClients">
+          <v-btn value="ALL" size="small">All Clients</v-btn>
+          <v-btn value="SID" size="small">SID Ready</v-btn>
+          <v-btn value="IFUA" size="small">IFUA Active</v-btn>
+          <v-btn value="PENDING_IFUA" size="small">Pending IFUA</v-btn>
+        </v-btn-toggle>
+      </div>
       <v-row dense align="center">
         <v-col cols="12" sm="6" md="4">
           <v-text-field v-model="search" label="Search Code / Name / SID / IFUA" prepend-inner-icon="mdi-magnify" density="compact" variant="outlined" hide-details @keyup.enter="loadClients" />
@@ -705,8 +835,9 @@ onMounted(async () => {
                       <v-col cols="6" md="2"><v-select v-model="clientForm.individualProfile.identityType" :items="['KTP','Passport','KITAS']" label="ID Type" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.individualProfile.nikNumber" label="NIK / KTP (16 digits)" :rules="[nikRule]" variant="outlined" density="compact" /></v-col>
                       <v-col cols="6" md="2"><v-text-field v-model="clientForm.individualProfile.passportNumber" label="Passport No" variant="outlined" density="compact" /></v-col>
-                      <v-col cols="6" md="2"><v-switch v-model="clientForm.individualProfile.identityLifetime" label="Lifetime ID" color="primary" density="compact" hide-details /></v-col>
-                      <v-col cols="6" md="3"><v-text-field v-model="clientForm.individualProfile.identityExpDate" :disabled="clientForm.individualProfile.identityLifetime" type="date" label="ID Expiry Date" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="6" md="2"><v-text-field v-model="clientForm.individualProfile.identityRegDate" type="date" label="ID Reg Date" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="6" md="1"><v-switch v-model="clientForm.individualProfile.identityLifetime" label="Life" color="primary" density="compact" hide-details /></v-col>
+                      <v-col cols="6" md="2"><v-text-field v-model="clientForm.individualProfile.identityExpDate" :disabled="clientForm.individualProfile.identityLifetime" type="date" label="ID Expiry Date" variant="outlined" density="compact" /></v-col>
 
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.individualProfile.npwpNumber" label="NPWP (15/16 digits)" :rules="[npwpRule]" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.individualProfile.npwpRegDate" type="date" label="NPWP Reg Date" variant="outlined" density="compact" /></v-col>
@@ -714,15 +845,16 @@ onMounted(async () => {
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.individualProfile.birthDate" type="date" label="Birth Date (>= 17y)" :rules="[ageRule]" variant="outlined" density="compact" /></v-col>
 
                       <v-col cols="6" md="2"><v-select v-model="clientForm.individualProfile.gender" :items="['Male','Female']" label="Gender" variant="outlined" density="compact" /></v-col>
-                      <v-col cols="6" md="2"><v-select v-model="clientForm.individualProfile.religion" :items="['Islam','Kristen','Katolik','Hindu','Buddha','Konghucu','Other']" label="Religion" clearable variant="outlined" density="compact" /></v-col>
-                      <v-col cols="6" md="2"><v-select v-model="clientForm.individualProfile.maritalStatus" :items="['Single','Married','Divorced','Widowed']" label="Marital Status" variant="outlined" density="compact" /></v-col>
-                      <v-col cols="6" md="2"><v-select v-model="clientForm.individualProfile.education" :items="['SMA','D3','S1','S2','S3','Other']" label="Education" variant="outlined" density="compact" /></v-col>
-                      <v-col cols="12" md="4"><v-text-field v-model="clientForm.individualProfile.mothersMaidenName" label="Mother's Maiden Name" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="6" md="2"><v-select v-model="clientForm.individualProfile.religion" :items="mvOptions('RELIGION', ['Islam','Kristen','Katolik','Hindu','Buddha','Konghucu','Other'])" label="Religion" clearable variant="outlined" density="compact" /></v-col>
+                      <v-col cols="6" md="2"><v-select v-model="clientForm.individualProfile.maritalStatus" :items="mvOptions('MARITAL_STATUS', ['Single','Married','Divorced','Widowed'])" label="Marital Status" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="6" md="2"><v-select v-model="clientForm.individualProfile.education" :items="mvOptions('EDUCATION', ['SMA','D3','S1','S2','S3','Other'])" label="Education" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="2"><v-text-field v-model="clientForm.individualProfile.mothersMaidenName" label="Mother's Maiden Name" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="2"><v-text-field v-model="clientForm.individualProfile.spouseName" label="Spouse Name" variant="outlined" density="compact" /></v-col>
 
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.individualProfile.email" label="Email Address" :rules="[emailRule]" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.individualProfile.mobilePhone" label="Mobile Phone" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="2"><v-text-field v-model="clientForm.individualProfile.phoneNumber" label="Home Phone" variant="outlined" density="compact" /></v-col>
-                      <v-col cols="6" md="2"><v-text-field v-model="clientForm.individualProfile.nationality" label="Nationality" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="6" md="2"><v-select v-model="clientForm.individualProfile.nationality" :items="mvOptions('COUNTRY', ['ID','SG','US','MY','JP'])" label="Nationality" variant="outlined" density="compact" /></v-col>
                       <v-col cols="6" md="2"><v-switch v-model="clientForm.individualProfile.isPep" label="PEP Status" color="warning" density="compact" hide-details /></v-col>
                     </v-row>
                   </div>
@@ -780,9 +912,9 @@ onMounted(async () => {
                   <div class="mi-section-card">
                     <div class="mi-section-title"><div class="mi-section-title-left"><span class="mi-section-icon"><v-icon size="16">mdi-domain</v-icon></span><span>Legal Entity Permits &amp; Corporate Registration</span></div></div>
                     <v-row>
-                      <v-col cols="12" md="3"><v-select v-model="clientForm.institutionProfile.companyType" :items="['PT','Yayasan','DanaPensiun','Asuransi','Bank','Koperasi','Sekuritas','Other']" label="Company Type" variant="outlined" density="compact" /></v-col>
-                      <v-col cols="12" md="3"><v-select v-model="clientForm.institutionProfile.characteristic" :items="['Private','BUMN','Multinational','FinancialInstitution','Government','NonProfit']" label="Characteristic" variant="outlined" density="compact" /></v-col>
-                      <v-col cols="12" md="3"><v-select v-model="clientForm.institutionProfile.lineOfBusiness" :items="['FinancialServices','Manufacturing','Trading','Technology','Energy','Healthcare','OTHERS']" label="Line of Business" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="3"><v-select v-model="clientForm.institutionProfile.companyType" :items="mvOptions('COMPANY_TYPE', ['PT','Yayasan','DanaPensiun','Asuransi','Bank','Koperasi','Sekuritas','Other'])" label="Company Type" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="3"><v-select v-model="clientForm.institutionProfile.characteristic" :items="mvOptions('CHARACTERISTIC', ['Private','BUMN','Multinational','FinancialInstitution','Government','NonProfit'])" label="Characteristic" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="3"><v-select v-model="clientForm.institutionProfile.lineOfBusiness" :items="mvOptions('LINE_OF_BUSINESS', ['FinancialServices','Manufacturing','Trading','Technology','Energy','Healthcare','OTHERS'])" label="Line of Business" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.institutionProfile.lineOfBusinessOther" :disabled="clientForm.institutionProfile.lineOfBusiness !== 'OTHERS'" label="Other Line of Business *" :rules="clientForm.institutionProfile.lineOfBusiness === 'OTHERS' ? [reqRule('Other Line of Business')] : []" variant="outlined" density="compact" /></v-col>
 
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.institutionProfile.deedNumber" label="Deed / Akta No" variant="outlined" density="compact" /></v-col>
@@ -791,14 +923,20 @@ onMounted(async () => {
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.institutionProfile.establishmentDate" type="date" label="Establishment Date" variant="outlined" density="compact" /></v-col>
 
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.institutionProfile.npwpNumber" label="Company NPWP (15/16d)" :rules="[npwpRule]" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="3"><v-text-field v-model="clientForm.institutionProfile.npwpRegDate" type="date" label="NPWP Reg Date" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.institutionProfile.nibNumber" label="NIB (13 digits)" :rules="[nibRule]" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="3"><v-select v-model="clientForm.institutionProfile.domicileCountry" :items="mvOptions('COUNTRY', ['ID','SG','US','MY','JP'])" label="Domicile Country" variant="outlined" density="compact" /></v-col>
+
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.institutionProfile.siupNumber" label="SIUP No" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.institutionProfile.siupExpDate" type="date" label="SIUP Exp Date" variant="outlined" density="compact" /></v-col>
-
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.institutionProfile.skdNumber" label="SKD No" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.institutionProfile.skdExpDate" type="date" label="SKD Exp Date" variant="outlined" density="compact" /></v-col>
+
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.institutionProfile.contactPersonName" label="Contact Person" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.institutionProfile.contactEmail" label="Contact Email" :rules="[emailRule]" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="2"><v-text-field v-model="clientForm.institutionProfile.contactPhone" label="Contact Phone" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="2"><v-text-field v-model="clientForm.institutionProfile.faxNumber" label="Fax Number" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="2"><v-text-field v-model="clientForm.institutionProfile.website" label="Website" variant="outlined" density="compact" /></v-col>
                     </v-row>
                   </div>
 
@@ -839,20 +977,26 @@ onMounted(async () => {
                   <div class="mi-section-card">
                     <div class="mi-section-title"><div class="mi-section-title-left"><span class="mi-section-icon"><v-icon size="16">mdi-briefcase-outline</v-icon></span><span>Employment, Income &amp; Office Address</span></div></div>
                     <v-row>
-                      <v-col cols="12" md="3"><v-select v-model="clientForm.individualProfile.occupation" :items="['PrivateEmployee','CivilServant','Entrepreneur','Professional','Student','Housewife','Retired','Other']" label="Occupation" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="3"><v-select v-model="clientForm.individualProfile.occupation" :items="mvOptions('OCCUPATION', ['PrivateEmployee','CivilServant','Entrepreneur','Professional','Student','Housewife','Retired','Other'])" label="Occupation" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.individualProfile.employerName" label="Employer / Company Name" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.individualProfile.jobPosition" label="Job Position" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model.number="clientForm.individualProfile.lengthOfEmploymentMonths" type="number" label="Tenure (Months)" variant="outlined" density="compact" /></v-col>
 
                       <v-col cols="12" md="3"><v-select v-model="clientForm.individualProfile.incomeBracket" :items="['<100M','100M-500M','500M-1B','1B-5B','>5B']" label="Annual Income" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-select v-model="clientForm.individualProfile.additionalIncomeBracket" :items="['None','<100M','100M-500M','>500M']" label="Additional Income" variant="outlined" density="compact" /></v-col>
-                      <v-col cols="12" md="3"><v-select v-model="clientForm.individualProfile.sourceOfFund" :items="['Salary','BusinessProfit','Inheritance','Savings','InvestmentReturn','OTHERS']" label="Source of Fund" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="3"><v-select v-model="clientForm.individualProfile.sourceOfFund" :items="mvOptions('SOURCE_OF_FUND', ['Salary','BusinessProfit','Inheritance','Savings','InvestmentReturn','OTHERS'])" label="Source of Fund" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.individualProfile.sourceOfFundOther" :disabled="clientForm.individualProfile.sourceOfFund !== 'OTHERS'" label="Other Source of Fund *" :rules="clientForm.individualProfile.sourceOfFund === 'OTHERS' ? [reqRule('Other Source of Fund')] : []" variant="outlined" density="compact" /></v-col>
 
-                      <v-col cols="12" md="3"><v-select v-model="clientForm.individualProfile.investmentObjective" :items="['CapitalGrowth','Income','Speculation','Liquidity','Retirement','OTHERS']" label="Investment Objective" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="3"><v-select v-model="clientForm.individualProfile.investmentObjective" :items="mvOptions('INVESTMENT_OBJECTIVE', ['CapitalGrowth','Income','Speculation','Liquidity','Retirement','OTHERS'])" label="Investment Objective" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="3"><v-text-field v-model="clientForm.individualProfile.investmentObjectiveOther" :disabled="clientForm.individualProfile.investmentObjective !== 'OTHERS'" label="Other Objective *" :rules="clientForm.individualProfile.investmentObjective === 'OTHERS' ? [reqRule('Other Objective')] : []" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="3"><v-text-field v-model="clientForm.individualProfile.officeProvince" label="Office Province" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="12" md="3"><v-text-field v-model="clientForm.individualProfile.officeCity" label="Office City" variant="outlined" density="compact" /></v-col>
+
+                      <v-col cols="6" md="2"><v-text-field v-model="clientForm.individualProfile.officeDistrict" label="Office Kecamatan" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="6" md="2"><v-text-field v-model="clientForm.individualProfile.officeSubDistrict" label="Office Kelurahan" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="6" md="2"><v-text-field v-model="clientForm.individualProfile.officeZipCode" label="Office Zip" variant="outlined" density="compact" /></v-col>
                       <v-col cols="12" md="4"><v-text-field v-model="clientForm.individualProfile.officeAddress" label="Office Street Address" variant="outlined" density="compact" /></v-col>
-                      <v-col cols="12" md="2"><v-text-field v-model="clientForm.individualProfile.officePhone" label="Office Phone" variant="outlined" density="compact" /></v-col>
+                      <v-col cols="6" md="2"><v-text-field v-model="clientForm.individualProfile.officePhone" label="Office Phone" variant="outlined" density="compact" /></v-col>
                     </v-row>
                   </div>
 
@@ -869,10 +1013,15 @@ onMounted(async () => {
                       </div>
                       <v-row dense>
                         <v-col cols="12" sm="6" md="2"><v-select v-model="fm.relationship" :items="['Spouse','Father','Mother','Child','Sibling']" label="Relationship" density="compact" variant="outlined" hide-details /></v-col>
-                        <v-col cols="12" sm="6" md="4"><v-text-field v-model="fm.fullName" label="Full Name *" density="compact" variant="outlined" hide-details /></v-col>
-                        <v-col cols="12" sm="4" md="2"><v-text-field v-model="fm.identityNumber" label="NIK / ID" density="compact" variant="outlined" hide-details /></v-col>
-                        <v-col cols="12" sm="4" md="2"><v-text-field v-model="fm.mobilePhone" label="Mobile Phone" density="compact" variant="outlined" hide-details /></v-col>
-                        <v-col cols="12" sm="4" md="2"><v-text-field v-model="fm.occupation" label="Occupation" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="12" sm="6" md="3"><v-text-field v-model="fm.fullName" label="Full Name *" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="fm.identityNumber" label="NIK / ID" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="fm.mobilePhone" label="Mobile Phone" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="12" md="3"><v-text-field v-model="fm.occupation" label="Occupation" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="fm.birthPlace" label="Birth Place" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="fm.birthDate" type="date" label="Birth Date" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="3"><v-text-field v-model="fm.officeName" label="Office / Employer" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="fm.jobPosition" label="Position" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="12" md="3"><v-text-field v-model="fm.address" label="Address" density="compact" variant="outlined" hide-details /></v-col>
                       </v-row>
                     </div>
                   </div>
@@ -893,11 +1042,14 @@ onMounted(async () => {
                         <v-btn icon="mdi-delete-outline" size="x-small" color="error" variant="text" @click="clientForm.heirs.splice(idx, 1)" />
                       </div>
                       <v-row dense>
-                        <v-col cols="12" sm="6" md="4"><v-text-field v-model="h.fullName" label="Heir Full Name *" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="12" sm="6" md="3"><v-text-field v-model="h.fullName" label="Heir Full Name *" density="compact" variant="outlined" hide-details /></v-col>
                         <v-col cols="6" md="2"><v-select v-model="h.relationship" :items="['Spouse','Child','Parent','Sibling','Other']" label="Relationship" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="h.relationshipOther" :disabled="h.relationship !== 'Other'" label="Other Rel." density="compact" variant="outlined" hide-details /></v-col>
                         <v-col cols="6" md="2"><v-text-field v-model="h.identityNumber" label="NIK / ID" density="compact" variant="outlined" hide-details /></v-col>
                         <v-col cols="6" md="2"><v-text-field v-model="h.phoneNumber" label="Phone" density="compact" variant="outlined" hide-details /></v-col>
-                        <v-col cols="6" md="2"><v-text-field v-model.number="h.allocationPct" type="number" suffix="%" label="Share" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="1"><v-text-field v-model.number="h.allocationPct" type="number" suffix="%" label="%" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="12" md="4"><v-text-field v-model="h.email" label="Heir Email" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="12" md="8"><v-text-field v-model="h.address" label="Heir Address" density="compact" variant="outlined" hide-details /></v-col>
                       </v-row>
                     </div>
                   </div>
@@ -924,10 +1076,13 @@ onMounted(async () => {
                       </div>
                       <v-row dense align="center">
                         <v-col cols="12" sm="4" md="2"><v-select v-model="s.shareholderType" :items="['Individual','Entity']" label="Type" density="compact" variant="outlined" hide-details /></v-col>
-                        <v-col cols="12" sm="8" md="4"><v-text-field v-model="s.fullName" label="Shareholder Legal Name *" density="compact" variant="outlined" hide-details /></v-col>
-                        <v-col cols="12" sm="4" md="2"><v-text-field v-model="s.identityOrNibNumber" label="NIK / NIB" density="compact" variant="outlined" hide-details /></v-col>
-                        <v-col cols="6" sm="4" md="2"><v-text-field v-model.number="s.ownershipPct" type="number" step="0.01" suffix="%" label="Ownership *" density="compact" variant="outlined" hide-details /></v-col>
-                        <v-col cols="6" sm="4" md="2"><v-switch v-model="s.isPep" label="PEP" color="warning" density="compact" hide-details /></v-col>
+                        <v-col cols="12" sm="8" md="3"><v-text-field v-model="s.fullName" label="Shareholder Legal Name *" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="s.identityOrNibNumber" label="NIK / NIB" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="s.registrationDate" type="date" label="Reg Date" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model.number="s.ownershipPct" type="number" step="0.01" suffix="%" label="Ownership *" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="1"><v-switch v-model="s.isPep" label="PEP" color="warning" density="compact" hide-details /></v-col>
+                        <v-col cols="6" md="3"><v-text-field v-model="s.nationality" label="Nationality / Country" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="12" md="9"><v-text-field v-model="s.registeredAddress" label="Registered Address" density="compact" variant="outlined" hide-details /></v-col>
                       </v-row>
                     </div>
                   </div>
@@ -952,9 +1107,17 @@ onMounted(async () => {
                       <v-row dense align="center">
                         <v-col cols="12" sm="4" md="2"><v-select v-model="kp.roleType" :items="['BoD','AuthorizedOfficer']" label="Role" density="compact" variant="outlined" hide-details /></v-col>
                         <v-col cols="12" sm="8" md="3"><v-text-field v-model="kp.fullName" label="Full Name *" density="compact" variant="outlined" hide-details /></v-col>
-                        <v-col cols="12" sm="4" md="2"><v-text-field v-model="kp.positionTitle" label="Position Title" density="compact" variant="outlined" hide-details /></v-col>
-                        <v-col cols="12" sm="4" md="2"><v-text-field v-model="kp.identityNumber" label="NIK / Passport" density="compact" variant="outlined" hide-details /></v-col>
-                        <v-col cols="12" sm="4" md="3"><v-text-field v-model="kp.email" label="Work Email" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="kp.positionTitle" label="Position Title" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-select v-model="kp.identityType" :items="['KTP','Passport','KITAS']" label="ID Type" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="kp.identityNumber" label="NIK / Passport" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="1"><v-switch v-model="kp.isPep" label="PEP" color="warning" density="compact" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="kp.identityExpDate" type="date" label="ID Exp Date" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="kp.npwpNumber" label="NPWP" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="kp.birthPlace" label="Birth Place" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="kp.birthDate" type="date" label="Birth Date" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="kp.phoneNumber" label="Phone" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="kp.email" label="Work Email" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="12"><v-text-field v-model="kp.address" label="Address" density="compact" variant="outlined" hide-details /></v-col>
                       </v-row>
                     </div>
                   </div>
@@ -991,6 +1154,17 @@ onMounted(async () => {
                       <v-col cols="6" sm="4" md="2"><v-text-field v-model="bo.identityNumber" :label="bo.boKind === 'Entity' ? 'NIB / Reg No' : 'NIK / Passport'" density="compact" variant="outlined" hide-details /></v-col>
                       <v-col cols="3" sm="2" md="1"><v-text-field v-model.number="bo.ownershipPct" type="number" suffix="%" label="Own" density="compact" variant="outlined" hide-details /></v-col>
                       <v-col cols="3" sm="2" md="1"><v-switch v-model="bo.isPep" label="PEP" color="warning" density="compact" hide-details /></v-col>
+                      <template v-if="bo.boKind === 'Individual'">
+                        <v-col cols="6" md="3"><v-text-field v-model="bo.email" label="Email" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="2"><v-text-field v-model="bo.phoneNumber" label="Phone" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="3"><v-text-field v-model="bo.occupation" label="Occupation" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="4"><v-text-field v-model="bo.address" label="Address" density="compact" variant="outlined" hide-details /></v-col>
+                      </template>
+                      <template v-else>
+                        <v-col cols="6" md="3"><v-text-field v-model="bo.companyType" label="Company Type" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="6" md="3"><v-text-field v-model="bo.npwpNumber" label="NPWP" density="compact" variant="outlined" hide-details /></v-col>
+                        <v-col cols="12" md="6"><v-text-field v-model="bo.address" label="Company Address" density="compact" variant="outlined" hide-details /></v-col>
+                      </template>
                     </v-row>
                   </div>
                 </div>
@@ -1032,13 +1206,15 @@ onMounted(async () => {
                         <v-btn icon="mdi-delete-outline" size="x-small" color="error" variant="text" @click="clientForm.bankAccounts.splice(idx, 1)" />
                       </div>
                     </div>
-                    <v-row dense>
+                    <v-row dense align="center">
                       <v-col cols="12" sm="6" md="3"><v-select v-model="ba.bankId" :items="banks" item-title="name" item-value="id" label="Bank *" density="compact" variant="outlined" hide-details /></v-col>
+                      <v-col cols="12" sm="6" md="3"><v-select v-model="ba.bankBranchId" :items="branchesForBank(ba.bankId)" item-title="name" item-value="id" label="Bank Branch" clearable density="compact" variant="outlined" hide-details /></v-col>
                       <v-col cols="6" sm="3" md="2"><v-select v-model="ba.currencyId" :items="currencies" item-title="code" item-value="id" label="Currency *" density="compact" variant="outlined" hide-details /></v-col>
-                      <v-col cols="6" sm="3" md="3"><v-text-field v-model="ba.accountNumber" label="Account Number *" density="compact" variant="outlined" hide-details /></v-col>
+                      <v-col cols="6" sm="3" md="4"><v-text-field v-model="ba.accountNumber" label="Account Number *" density="compact" variant="outlined" hide-details /></v-col>
                       <v-col cols="12" sm="6" md="4"><v-text-field v-model="ba.accountHolderName" label="Account Holder Name *" density="compact" variant="outlined" hide-details /></v-col>
                       <v-col cols="6" md="3"><v-text-field v-model="ba.bicCode" label="BIC / SWIFT Code (S-INVEST)" density="compact" variant="outlined" hide-details /></v-col>
                       <v-col cols="6" md="3"><v-text-field v-model="ba.biMemberCode" label="BI Member Code" density="compact" variant="outlined" hide-details /></v-col>
+                      <v-col cols="6" md="2"><v-switch v-model="ba.activeStatus" label="Active" color="success" density="compact" hide-details /></v-col>
                     </v-row>
                   </div>
                 </div>
@@ -1309,6 +1485,98 @@ onMounted(async () => {
           <v-btn variant="text" @click="riskDialog = false">Cancel</v-btn>
           <v-btn color="primary" variant="flat" @click="submitRiskAssessment">Compute &amp; Sync Risk Profile</v-btn>
         </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- Export S-INVEST PTP Dialog -->
+    <v-dialog v-model="exportDialog" max-width="500">
+      <v-card class="rounded-lg overflow-hidden">
+        <div class="mi-dialog-header d-flex justify-space-between align-center">
+          <div class="text-h6 font-weight-bold">Export S-INVEST PTP (.txt)</div>
+          <v-btn icon="mdi-close" size="small" variant="text" @click="exportDialog = false" />
+        </div>
+        <v-card-text class="mi-dialog-body d-flex flex-column ga-3">
+          <v-select v-model="exportMode" :items="[
+            { title: 'New SID Registration (Investors without SID)', value: 'NewSID' },
+            { title: 'New IFUA Registration (Has SID, Pending IFUA)', value: 'NewIFUA' },
+            { title: 'Investor KYC Amendment (Active IFUA)', value: 'Amendment' }
+          ]" label="S-INVEST Export Mode" variant="outlined" density="compact" />
+          <v-select v-model="exportInvestorType" :items="['Individual', 'Institution']" label="Investor Type *" variant="outlined" density="compact" />
+          <v-row dense>
+            <v-col cols="6"><v-text-field v-model="exportDateFrom" type="date" label="Date From *" variant="outlined" density="compact" /></v-col>
+            <v-col cols="6"><v-text-field v-model="exportDateTo" type="date" label="Date To *" variant="outlined" density="compact" /></v-col>
+          </v-row>
+        </v-card-text>
+        <v-card-actions class="mi-dialog-footer">
+          <v-spacer />
+          <v-btn variant="text" @click="exportDialog = false">Cancel</v-btn>
+          <v-btn color="primary" variant="flat" prepend-icon="mdi-download-outline" :loading="exporting" @click="runExportSinvest">Download .txt</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- Bulk Upload SID / IFUA Dialog -->
+    <v-dialog v-model="bulkSidDialog" max-width="640" scrollable>
+      <v-card class="rounded-lg overflow-hidden">
+        <div class="mi-dialog-header d-flex justify-space-between align-center">
+          <div>
+            <div class="text-h6 font-weight-bold">Bulk Upload SID / IFUA (.txt / .csv)</div>
+            <div class="text-caption text-medium-emphasis">Format per line: ClientCode | SID | IFUA</div>
+          </div>
+          <v-btn icon="mdi-close" size="small" variant="text" @click="bulkSidDialog = false" />
+        </div>
+        <v-card-text class="mi-dialog-body d-flex flex-column ga-3">
+          <v-select v-model="bulkSidInvestorType" :items="['Individual', 'Institution']" label="Investor Type *" variant="outlined" density="compact" />
+          <input type="file" accept=".txt,.csv" @change="onBulkSidFileSelected" />
+          <v-textarea v-model="bulkSidRawText" label="Or Paste KSEI SID/IFUA Lines" rows="6" variant="outlined" placeholder="CL001|IDD1234567890|IFUA00001234" />
+          <v-alert v-if="bulkSidResult" :type="bulkSidResult.updatedCount > 0 ? 'success' : 'warning'" variant="tonal" density="compact">
+            <strong>Updated:</strong> {{ bulkSidResult.updatedCount }} &middot; <strong>Skipped:</strong> {{ bulkSidResult.skippedCount }}
+            <ul v-if="bulkSidResult.messages.length" class="pl-4 mt-1 text-caption">
+              <li v-for="(m, i) in bulkSidResult.messages.slice(0, 8)" :key="i">{{ m }}</li>
+            </ul>
+          </v-alert>
+        </v-card-text>
+        <v-card-actions class="mi-dialog-footer">
+          <v-spacer />
+          <v-btn variant="text" @click="bulkSidDialog = false">Close</v-btn>
+          <v-btn color="primary" variant="flat" prepend-icon="mdi-upload" :loading="bulkSidLoading" @click="runBulkSidImport">Process Upload</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- Batch Weighted Risk Profile from FCP Dialog -->
+    <v-dialog v-model="batchRiskDialog" max-width="820" scrollable>
+      <v-card class="rounded-lg overflow-hidden">
+        <div class="mi-dialog-header d-flex justify-space-between align-center">
+          <div>
+            <div class="text-h6 font-weight-bold">Batch Weighted Risk Profile Generator (FCP-Based)</div>
+            <div class="text-caption text-medium-emphasis">Recalculates weighted KYC Risk Profile for all investors holding active FCP positions as of date</div>
+          </div>
+          <v-btn icon="mdi-close" size="small" variant="text" @click="batchRiskDialog = false" />
+        </div>
+        <v-card-text class="mi-dialog-body">
+          <v-row dense align="center" class="mb-3">
+            <v-col cols="12" sm="5"><v-text-field v-model="batchRiskDate" type="date" label="FCP Position Date *" variant="outlined" density="compact" hide-details /></v-col>
+            <v-col cols="12" sm="4"><v-select v-model="batchRiskType" :items="['Individual', 'Institution']" label="Investor Type *" variant="outlined" density="compact" hide-details /></v-col>
+            <v-col cols="12" sm="3"><v-btn block color="warning" variant="flat" prepend-icon="mdi-calculator-variant" :loading="batchRiskLoading" @click="runBatchRiskProfile">Generate</v-btn></v-col>
+          </v-row>
+          <v-table v-if="batchRiskRows.length" density="compact" class="mi-data-table border rounded-lg">
+            <thead>
+              <tr><th>Client</th><th>SID / IFUA</th><th>Occupation / Type</th><th>Score</th><th>Risk Profile</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in batchRiskRows" :key="r.fundClientId">
+                <td><div class="font-weight-semibold">{{ r.displayName }}</div><div class="text-caption text-medium-emphasis">{{ r.clientCode }}</div></td>
+                <td class="text-caption">SID: {{ r.sidNumber || '-' }}<br />IFUA: {{ r.ifuaNumber || '-' }}</td>
+                <td class="text-caption">{{ r.occupationOrCompanyType || '-' }}</td>
+                <td class="font-weight-bold">{{ Number(r.weightedScore).toFixed(2) }}</td>
+                <td><v-chip size="x-small" color="primary" variant="tonal">{{ r.riskProfileCode }} ({{ r.riskProfileName }})</v-chip></td>
+              </tr>
+            </tbody>
+          </v-table>
+          <div v-else class="mi-empty-box">Click Generate to compute weighted KYC Risk Profiles directly from Fund Client Positions (FCP).</div>
+        </v-card-text>
+        <v-card-actions class="mi-dialog-footer justify-end"><v-btn variant="tonal" @click="batchRiskDialog = false">Close</v-btn></v-card-actions>
       </v-card>
     </v-dialog>
 

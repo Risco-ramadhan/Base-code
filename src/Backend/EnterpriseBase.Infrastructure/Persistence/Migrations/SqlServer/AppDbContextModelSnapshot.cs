@@ -643,6 +643,9 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateOnly?>("ActiveDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("Address")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -652,10 +655,23 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<string>("AgentGroup")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("AgentLevel")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<string>("AgentType")
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<bool>("AllowedFifo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<Guid?>("ApprovalInstanceId")
                         .HasColumnType("uniqueidentifier");
@@ -687,6 +703,13 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<int>("Depth")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("DocumentNumber")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -713,6 +736,10 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<string>("ManagementFeeCalculation")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -722,9 +749,19 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<Guid?>("ParentAgentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("ParentEffectiveDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("Phone")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("SharingFeeCalculation")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<string>("StatusRemarks")
                         .HasMaxLength(600)
@@ -747,6 +784,15 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<bool>("UsePph21")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("UsePph23")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("UsePpn")
+                        .HasColumnType("bit");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AgentCode")
@@ -760,6 +806,8 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.HasIndex("DocumentNumber")
                         .IsUnique()
                         .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("ParentAgentId");
 
                     b.ToTable("MST_Agent", (string)null);
                 });
@@ -1022,6 +1070,10 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("CounterpartFundCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -1037,6 +1089,10 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<decimal>("FeeAmount")
                         .HasPrecision(22, 4)
                         .HasColumnType("decimal(22,4)");
+
+                    b.Property<decimal>("FeePct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)");
 
                     b.Property<string>("FundCode")
                         .IsRequired()
@@ -1058,6 +1114,9 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasPrecision(22, 4)
                         .HasColumnType("decimal(22,4)");
 
+                    b.Property<DateOnly?>("PaymentDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("PaymentStatus")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -1069,6 +1128,13 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasColumnType("nvarchar(30)");
 
                     b.Property<Guid?>("PromotedUnitTransactionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReferenceNo")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("ResolvedCounterpartFundId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("ResolvedFundClientId")
@@ -1370,6 +1436,13 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasDefaultValue("ID");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -1422,6 +1495,10 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("SapCustId")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
 
                     b.Property<int?>("SpecificPaymentDay")
                         .HasColumnType("int");
@@ -1522,6 +1599,9 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<string>("FinalizedBy")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<bool>("IsDefaultBankBranch")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
@@ -2203,11 +2283,19 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<decimal?>("HighPrice")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("decimal(24,10)");
+
                     b.Property<Guid>("InstrumentId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<decimal?>("LowPrice")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("decimal(24,10)");
 
                     b.Property<DateOnly>("PriceDate")
                         .HasColumnType("date");
@@ -2529,10 +2617,21 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<string>("ContactPerson")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<string>("CounterpartType")
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasDefaultValue("ID");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -2541,8 +2640,16 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<Guid?>("CurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("CurrentStepOrder")
                         .HasColumnType("int");
+
+                    b.Property<int>("DecimalPlaces")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
@@ -2550,6 +2657,10 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<string>("DeletedBy")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("DocumentNumber")
                         .IsRequired()
@@ -2559,6 +2670,10 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<string>("Email")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Fax")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<DateTime?>("FinalizedAt")
                         .HasColumnType("datetime2");
@@ -2570,6 +2685,14 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<decimal?>("LimitTransactionStampDuty")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<string>("MarketCode")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -2579,9 +2702,36 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<string>("OffshoreName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("Phone")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("PlaceOfSettlement")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("RoundingMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("HalfUp");
+
+                    b.Property<string>("SafekeepingAccountNo")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("SinvestCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<decimal?>("StampDutyFee")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
 
                     b.Property<string>("StatusRemarks")
                         .HasMaxLength(600)
@@ -2612,6 +2762,8 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .IsUnique()
                         .HasFilter("[IsDeleted] = 0");
 
+                    b.HasIndex("CurrencyId");
+
                     b.HasIndex("DocumentNumber")
                         .IsUnique()
                         .HasFilter("[IsDeleted] = 0");
@@ -2640,6 +2792,10 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasPrecision(9, 4)
                         .HasColumnType("decimal(9,4)");
 
+                    b.Property<string>("CommissionCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<decimal>("CommissionPct")
                         .HasPrecision(9, 4)
                         .HasColumnType("decimal(9,4)");
@@ -2659,6 +2815,41 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
 
                     b.Property<int>("CurrentStepOrder")
                         .HasColumnType("int");
+
+                    b.Property<int>("DecimalCommission")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
+                    b.Property<int>("DecimalIncomeTaxSell")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
+                    b.Property<int>("DecimalKpei")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
+                    b.Property<int>("DecimalLevy")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
+                    b.Property<int>("DecimalVat")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
+                    b.Property<int>("DecimalWht")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
+                    b.Property<bool>("DefaultTax")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
@@ -2685,6 +2876,12 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<Guid?>("FundId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal>("IncomeTaxSellPct")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)")
+                        .HasDefaultValue(0.10m);
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -2695,6 +2892,56 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<decimal>("LevyPct")
                         .HasPrecision(9, 4)
                         .HasColumnType("decimal(9,4)");
+
+                    b.Property<string>("OtcType")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal?>("OtcValue")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<string>("RoundingCommission")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("HalfUp");
+
+                    b.Property<string>("RoundingIncomeTaxSell")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("HalfUp");
+
+                    b.Property<string>("RoundingKpei")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("HalfUp");
+
+                    b.Property<string>("RoundingLevy")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("HalfUp");
+
+                    b.Property<string>("RoundingVat")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("HalfUp");
+
+                    b.Property<string>("RoundingWht")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("HalfUp");
 
                     b.Property<string>("StatusRemarks")
                         .HasMaxLength(600)
@@ -3017,6 +3264,13 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<int>("ApprovalStatus")
                         .HasColumnType("int");
 
+                    b.Property<string>("CalculationBasis")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("PerUnit");
+
                     b.Property<decimal?>("CashThresholdAmount")
                         .HasPrecision(22, 4)
                         .HasColumnType("decimal(22,4)");
@@ -3041,6 +3295,13 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<string>("DistributionMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("Confirmed");
+
                     b.Property<string>("DistributionPolicyType")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -3050,6 +3311,10 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .IsRequired()
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
+
+                    b.Property<decimal>("EligibleUnitPosition")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("decimal(24,10)");
 
                     b.Property<DateOnly>("ExDate")
                         .HasColumnType("date");
@@ -3717,6 +3982,9 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
 
+                    b.Property<Guid?>("AgentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("ApprovalInstanceId")
                         .HasColumnType("uniqueidentifier");
 
@@ -3800,6 +4068,8 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasColumnType("nvarchar(150)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AgentId");
 
                     b.HasIndex("ApprovalStatus");
 
@@ -4100,6 +4370,11 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
 
+                    b.Property<bool>("ActiveStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<Guid?>("BankBranchId")
                         .HasColumnType("uniqueidentifier");
 
@@ -4137,6 +4412,11 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<int>("NoBank")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -4458,6 +4738,10 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<string>("DeletedBy")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("Email")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -4485,6 +4769,10 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .IsRequired()
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("RelationshipOther")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -4822,6 +5110,10 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<string>("SourceOfFundOther")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("SpouseName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<string>("TinIssuanceCountry")
                         .HasMaxLength(10)
@@ -5772,10 +6064,25 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<int>("ApprovalStatus")
                         .HasColumnType("int");
 
+                    b.Property<string>("BloombergCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("BloombergIsin")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasDefaultValue("ID");
 
                     b.Property<int?>("CouponFrequencyPerYear")
                         .HasColumnType("int");
@@ -5831,6 +6138,9 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsAffiliated")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -5847,6 +6157,11 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<Guid?>("IssuerId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("LotInShare")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(100);
+
                     b.Property<int>("LotSize")
                         .HasColumnType("int");
 
@@ -5862,6 +6177,14 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .IsRequired()
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("Sedol")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("ShortName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("StatusRemarks")
                         .HasMaxLength(600)
@@ -6983,6 +7306,120 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.ToTable("MST_MarketHoliday", (string)null);
                 });
 
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiMasterValue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApprovalInstanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ApprovalStatus")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("CurrentStepOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("DescOne")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("DescTwo")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime?>("FinalizedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FinalizedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsHighRisk")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("Score")
+                        .HasPrecision(10, 4)
+                        .HasColumnType("decimal(10,4)");
+
+                    b.Property<string>("StatusRemarks")
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubmittedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("TotalSteps")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TypeCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovalStatus");
+
+                    b.HasIndex("DocumentNumber")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("TypeCode");
+
+                    b.HasIndex("TypeCode", "Code")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("MST_MasterValue", (string)null);
+                });
+
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiOrderBondDetail", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7317,6 +7754,9 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<Guid>("FundId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("GeneratedCount")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("GrossAmount")
                         .HasPrecision(22, 4)
                         .HasColumnType("decimal(22,4)");
@@ -7326,6 +7766,13 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("LastGeneratedDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
@@ -7393,6 +7840,9 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
 
                     b.Property<int>("ApprovalStatus")
                         .HasColumnType("int");
+
+                    b.Property<Guid?>("BankId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -7464,6 +7914,8 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.HasKey("Id");
 
                     b.HasIndex("ApprovalStatus");
+
+                    b.HasIndex("BankId");
 
                     b.HasIndex("DocumentNumber")
                         .IsUnique()
@@ -8295,6 +8747,24 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<string>("DeletedBy")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<decimal>("DscFeeAmount")
+                        .HasPrecision(22, 4)
+                        .HasColumnType("decimal(22,4)");
+
+                    b.Property<decimal>("DscFeePct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<int?>("DscHoldingDays")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FeeScope")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Direct");
+
                     b.Property<Guid>("FundClientId")
                         .HasColumnType("uniqueidentifier");
 
@@ -8334,6 +8804,9 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
 
                     b.Property<string>("UpdatedBy")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("UseDsc")
+                        .HasColumnType("bit");
 
                     b.HasKey("Id");
 
@@ -8429,6 +8902,10 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Property<string>("AdjustmentRemarks")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("AdjustmentUnits")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("decimal(24,10)");
 
                     b.Property<Guid>("BatchId")
                         .HasColumnType("uniqueidentifier");
@@ -8550,6 +9027,9 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<Guid?>("DistributedIncomeId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("DocumentNumber")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -8632,6 +9112,30 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<DateTime?>("PostedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PostedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("PostingStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Draft");
+
+                    b.Property<Guid?>("RegularInstructionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("RevisedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RevisedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<decimal>("SettledUnits")
                         .HasPrecision(24, 10)
                         .HasColumnType("decimal(24,10)");
@@ -8666,6 +9170,13 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("TransactionSubType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("Ordinary");
 
                     b.Property<string>("TransactionType")
                         .IsRequired()
@@ -8706,6 +9217,8 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
 
                     b.HasIndex("CurrencyId");
 
+                    b.HasIndex("DistributedIncomeId");
+
                     b.HasIndex("DocumentNumber")
                         .IsUnique()
                         .HasFilter("[IsDeleted] = 0");
@@ -8715,6 +9228,8 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.HasIndex("FundId");
 
                     b.HasIndex("LinkedSwitchPairId");
+
+                    b.HasIndex("RegularInstructionId");
 
                     b.HasIndex("TransferGroupId");
 
@@ -8936,7 +9451,14 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasForeignKey("BankId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiAgent", "ParentAgent")
+                        .WithMany("ChildAgents")
+                        .HasForeignKey("ParentAgentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Bank");
+
+                    b.Navigation("ParentAgent");
                 });
 
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiAgentFeeRule", b =>
@@ -9147,6 +9669,16 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("Fund");
                 });
 
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiCounterpart", b =>
+                {
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiCurrency", "Currency")
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Currency");
+                });
+
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiCounterpartCommission", b =>
                 {
                     b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiCounterpart", "Counterpart")
@@ -9296,6 +9828,11 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
 
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiFundCashAccount", b =>
                 {
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiAgent", "Agent")
+                        .WithMany()
+                        .HasForeignKey("AgentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiBankBranch", "BankBranch")
                         .WithMany()
                         .HasForeignKey("BankBranchId")
@@ -9318,6 +9855,8 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .HasForeignKey("FundId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Agent");
 
                     b.Navigation("Bank");
 
@@ -9877,6 +10416,16 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiRegularInstructionProject", b =>
+                {
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiBank", "Bank")
+                        .WithMany()
+                        .HasForeignKey("BankId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Bank");
+                });
+
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiRiskQuestionOption", b =>
                 {
                     b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiRiskQuestionnaire", "Questionnaire")
@@ -10045,6 +10594,11 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiDistributedIncome", "DistributedIncome")
+                        .WithMany()
+                        .HasForeignKey("DistributedIncomeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiFundCashAccount", "FundCashAccount")
                         .WithMany()
                         .HasForeignKey("FundCashAccountId")
@@ -10062,6 +10616,11 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("EnterpriseBase.Domain.Entities.ProductMi.MiRegularInstruction", "RegularInstruction")
+                        .WithMany()
+                        .HasForeignKey("RegularInstructionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Agent");
 
                     b.Navigation("ClientBankAccount");
@@ -10074,11 +10633,15 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
 
                     b.Navigation("Currency");
 
+                    b.Navigation("DistributedIncome");
+
                     b.Navigation("Fund");
 
                     b.Navigation("FundCashAccount");
 
                     b.Navigation("FundClient");
+
+                    b.Navigation("RegularInstruction");
                 });
 
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.RoleMenu", b =>
@@ -10175,6 +10738,8 @@ namespace EnterpriseBase.Infrastructure.Persistence.Migrations.SqlServer
 
             modelBuilder.Entity("EnterpriseBase.Domain.Entities.ProductMi.MiAgent", b =>
                 {
+                    b.Navigation("ChildAgents");
+
                     b.Navigation("FeeRules");
                 });
 

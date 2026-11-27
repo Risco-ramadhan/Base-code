@@ -31,6 +31,7 @@ internal sealed class MiRegularInstructionProjectConfiguration : IEntityTypeConf
         builder.Property(x => x.ProjectCode).HasMaxLength(50).IsRequired();
         builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Description).HasMaxLength(500);
+        builder.HasOne(x => x.Bank).WithMany().HasForeignKey(x => x.BankId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.ProjectCode).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }
@@ -45,6 +46,7 @@ internal sealed class MiRegularInstructionConfiguration : IEntityTypeConfigurati
         builder.Property(x => x.GrossAmount).HasPrecision(22, 4);
         builder.Property(x => x.FeeType).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(x => x.FeeValue).HasPrecision(22, 4);
+        builder.Property(x => x.NetAmount).HasPrecision(22, 4);
         builder.Property(x => x.Notes).HasMaxLength(500);
         builder.HasOne(x => x.FundClient).WithMany().HasForeignKey(x => x.FundClientId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Fund).WithMany().HasForeignKey(x => x.FundId).OnDelete(DeleteBehavior.Restrict);
@@ -76,11 +78,14 @@ internal sealed class MiAperdTransactionStagingConfiguration : IEntityTypeConfig
         builder.HasKey(x => x.Id);
         builder.Property(x => x.SellingAgentCode).HasMaxLength(60).IsRequired();
         builder.Property(x => x.SaReferenceNo).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.ReferenceNo).HasMaxLength(100);
         builder.Property(x => x.FundCode).HasMaxLength(60).IsRequired();
+        builder.Property(x => x.CounterpartFundCode).HasMaxLength(60);
         builder.Property(x => x.ClientSid).HasMaxLength(50);
         builder.Property(x => x.IfuaNo).HasMaxLength(50);
         builder.Property(x => x.TransactionType).HasConversion<string>().HasMaxLength(30).IsRequired();
         builder.Property(x => x.GrossAmount).HasPrecision(22, 4);
+        builder.Property(x => x.FeePct).HasPrecision(9, 4);
         builder.Property(x => x.FeeAmount).HasPrecision(22, 4);
         builder.Property(x => x.NetAmount).HasPrecision(22, 4);
         builder.Property(x => x.UnitAmount).HasPrecision(24, 10);
@@ -123,6 +128,10 @@ internal sealed class MiUnitTransactionConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.SinvestReference).HasMaxLength(100);
         builder.Property(x => x.Description).HasMaxLength(500);
         builder.Property(x => x.BreachReason).HasMaxLength(1000);
+        builder.Property(x => x.TransactionSubType).HasMaxLength(30).IsRequired().HasDefaultValue("Ordinary");
+        builder.Property(x => x.PostingStatus).HasConversion<string>().HasMaxLength(20).IsRequired().HasDefaultValue(MiPostingStatus.Draft);
+        builder.Property(x => x.PostedBy).HasMaxLength(150);
+        builder.Property(x => x.RevisedBy).HasMaxLength(150);
 
         builder.HasOne(x => x.Fund).WithMany().HasForeignKey(x => x.FundId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.FundCashAccount).WithMany().HasForeignKey(x => x.FundCashAccountId).OnDelete(DeleteBehavior.Restrict);
@@ -133,11 +142,14 @@ internal sealed class MiUnitTransactionConfiguration : IEntityTypeConfiguration<
         builder.HasOne(x => x.ClientBankAccount).WithMany().HasForeignKey(x => x.ClientBankAccountId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Agent).WithMany().HasForeignKey(x => x.AgentId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Currency).WithMany().HasForeignKey(x => x.CurrencyId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.DistributedIncome).WithMany().HasForeignKey(x => x.DistributedIncomeId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.RegularInstruction).WithMany().HasForeignKey(x => x.RegularInstructionId).OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => new { x.NavDate, x.FundId, x.TransactionType });
         builder.HasIndex(x => new { x.FundClientId, x.NavDate });
         builder.HasIndex(x => x.LinkedSwitchPairId);
         builder.HasIndex(x => x.TransferGroupId);
+        builder.HasIndex(x => x.DistributedIncomeId);
         builder.HasIndex(x => new { x.SinvestReference, x.NavDate });
     }
 }
@@ -149,8 +161,11 @@ internal sealed class MiDistributedIncomeConfiguration : IEntityTypeConfiguratio
         builder.ToTable("TRX_DistributedIncome");
         ProductMiModelBuilderExtensions.ConfigureApprovable(builder);
         builder.Property(x => x.DistributionPolicyType).HasConversion<string>().HasMaxLength(30).IsRequired();
+        builder.Property(x => x.DistributionMode).HasMaxLength(30).IsRequired().HasDefaultValue("Confirmed");
+        builder.Property(x => x.CalculationBasis).HasMaxLength(30).IsRequired().HasDefaultValue("PerUnit");
         builder.Property(x => x.PostingStatus).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(x => x.NavPerUnit).HasPrecision(24, 10);
+        builder.Property(x => x.EligibleUnitPosition).HasPrecision(24, 10);
         builder.Property(x => x.TotalCashAmount).HasPrecision(22, 4);
         builder.Property(x => x.IncomePerUnit).HasPrecision(24, 10);
         builder.Property(x => x.CashThresholdAmount).HasPrecision(22, 4);
@@ -217,6 +232,9 @@ internal sealed class MiUnitFeeSummaryConfiguration : IEntityTypeConfiguration<M
         builder.Property(x => x.ManagementFeeAmount).HasPrecision(22, 4);
         builder.Property(x => x.SharingFeePct).HasPrecision(9, 4);
         builder.Property(x => x.SharingFeeAmount).HasPrecision(22, 4);
+        builder.Property(x => x.FeeScope).HasMaxLength(20).IsRequired().HasDefaultValue("Direct");
+        builder.Property(x => x.DscFeePct).HasPrecision(9, 4);
+        builder.Property(x => x.DscFeeAmount).HasPrecision(22, 4);
         builder.Property(x => x.BatchTag).HasMaxLength(80);
         builder.HasOne(x => x.Fund).WithMany().HasForeignKey(x => x.FundId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.FundClient).WithMany().HasForeignKey(x => x.FundClientId).OnDelete(DeleteBehavior.Restrict);
@@ -250,6 +268,7 @@ internal sealed class MiUnitReconcileItemConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.InternalUnits).HasPrecision(24, 10);
         builder.Property(x => x.ExternalUnits).HasPrecision(24, 10);
         builder.Property(x => x.VarianceUnits).HasPrecision(24, 10);
+        builder.Property(x => x.AdjustmentUnits).HasPrecision(24, 10);
         builder.Property(x => x.MatchStatus).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(x => x.AdjustmentRemarks).HasMaxLength(500);
         builder.Property(x => x.AdjustedBy).HasMaxLength(150);

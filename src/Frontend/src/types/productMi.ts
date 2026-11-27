@@ -18,6 +18,19 @@ export interface MiApprovableMeta {
   isEditable: boolean
 }
 
+export interface MiMasterValue {
+  id: string
+  typeCode: string
+  code: string
+  descOne: string
+  descTwo?: string | null
+  priority: number
+  score?: number | null
+  isHighRisk: boolean
+  isActive: boolean
+  workflow: MiApprovableMeta
+}
+
 export interface MiCurrency {
   id: string
   code: string
@@ -77,6 +90,8 @@ export interface MiBank {
   name: string
   swiftCode?: string | null
   biCode?: string | null
+  countryCode: string
+  sapCustId?: string | null
   interestDaysBasis: string
   interestPaymentType: string
   specificPaymentDay?: number | null
@@ -90,10 +105,12 @@ export interface MiBankBranch {
   bankId: string
   bankCode: string
   bankName: string
+  bankIsCustodian: boolean
   branchCode: string
   name: string
   city?: string | null
   address?: string | null
+  isDefaultBankBranch: boolean
   workflow: MiApprovableMeta
 }
 
@@ -102,6 +119,21 @@ export interface MiCounterpart {
   code: string
   name: string
   counterpartType: string
+  offshoreName?: string | null
+  sinvestCode?: string | null
+  marketCode?: string | null
+  decimalPlaces: number
+  roundingMode: 'HalfUp' | 'RoundDown' | 'RoundUp'
+  stampDutyFee?: number | null
+  limitTransactionStampDuty?: number | null
+  contactPerson?: string | null
+  fax?: string | null
+  description?: string | null
+  countryCode: string
+  currencyId?: string | null
+  currencyCode?: string | null
+  safekeepingAccountNo?: string | null
+  placeOfSettlement?: string | null
   npwp?: string | null
   bicCode?: string | null
   email?: string | null
@@ -112,6 +144,7 @@ export interface MiCounterpart {
 
 export interface MiCounterpartCommission {
   id: string
+  commissionCode?: string | null
   effectiveDate: string
   counterpartId: string
   counterpartLabel: string
@@ -120,12 +153,28 @@ export interface MiCounterpartCommission {
   currencyId: string
   currencyCode: string
   boardType: string
+  defaultTax: boolean
   brokerageFeePct: number
   commissionPct: number
   levyPct: number
   kpeiPct: number
   vatPct: number
   whtPct: number
+  incomeTaxSellPct: number
+  otcType?: string | null
+  otcValue?: number | null
+  roundingCommission: 'HalfUp' | 'RoundDown' | 'RoundUp'
+  decimalCommission: number
+  roundingLevy: 'HalfUp' | 'RoundDown' | 'RoundUp'
+  decimalLevy: number
+  roundingKpei: 'HalfUp' | 'RoundDown' | 'RoundUp'
+  decimalKpei: number
+  roundingVat: 'HalfUp' | 'RoundDown' | 'RoundUp'
+  decimalVat: number
+  roundingWht: 'HalfUp' | 'RoundDown' | 'RoundUp'
+  decimalWht: number
+  roundingIncomeTaxSell: 'HalfUp' | 'RoundDown' | 'RoundUp'
+  decimalIncomeTaxSell: number
   workflow: MiApprovableMeta
 }
 
@@ -139,7 +188,12 @@ export interface MiInstrument {
   id: string
   code: string
   name: string
+  shortName?: string | null
   isinCode?: string | null
+  bloombergIsin?: string | null
+  bloombergCode?: string | null
+  sedol?: string | null
+  countryCode: string
   instrumentGroup: string
   subType: string
   issuerId?: string | null
@@ -152,11 +206,13 @@ export interface MiInstrument {
   currencyCode: string
   marketCode: string
   lotSize: number
+  lotInShare: number
   couponRatePct?: number | null
   issueDate?: string | null
   maturityDate?: string | null
   couponFrequencyPerYear?: number | null
   interestDaysBasis?: string | null
+  isAffiliated: boolean
   isOffshore: boolean
   isActive: boolean
   workflow: MiApprovableMeta
@@ -169,7 +225,7 @@ export interface MiBenchmarkIndex {
   id: string; indexDate: string; indexCode: string; indexName: string; indexValue: number; source?: string | null; workflow: MiApprovableMeta
 }
 export interface MiClosePrice {
-  id: string; priceDate: string; instrumentId: string; instrumentCode: string; instrumentName: string; priceSource: string; closePrice: number; bidPrice?: number | null; askPrice?: number | null; dirtyPrice?: number | null; accruedInterest?: number | null; workflow: MiApprovableMeta
+  id: string; priceDate: string; instrumentId: string; instrumentCode: string; instrumentName: string; priceSource: string; closePrice: number; lowPrice?: number | null; highPrice?: number | null; bidPrice?: number | null; askPrice?: number | null; dirtyPrice?: number | null; accruedInterest?: number | null; workflow: MiApprovableMeta
 }
 export interface MiInternalClosePrice {
   id: string; priceDate: string; fundId: string; fundCode: string; instrumentId: string; instrumentCode: string; instrumentName: string; closePrice: number; remarks?: string | null; workflow: MiApprovableMeta
@@ -245,7 +301,8 @@ export interface MiFund {
 
 export interface MiFundCashAccount {
   id: string; fundId: string; fundCode: string; bankId: string; bankName: string; bankBranchId?: string | null; bankBranchName?: string | null
-  currencyId: string; currencyCode: string; accountNumber: string; accountName: string; purpose: string; isPublic: boolean; isDefaultInvestment: boolean; workflow: MiApprovableMeta
+  currencyId: string; currencyCode: string; agentId?: string | null; agentCode?: string | null; agentName?: string | null
+  accountNumber: string; accountName: string; purpose: string; isPublic: boolean; isDefaultInvestment: boolean; workflow: MiApprovableMeta
 }
 
 export interface MiFundMultiShareClass {
@@ -253,7 +310,13 @@ export interface MiFundMultiShareClass {
 }
 
 export interface MiAgent {
-  id: string; agentCode: string; name: string; agentType: string; email?: string | null; phone?: string | null; fax?: string | null; address?: string | null; npwp?: string | null; bankId?: string | null; bankName?: string | null; bankAccountNo?: string | null; isActive: boolean; workflow: MiApprovableMeta
+  id: string; agentCode: string; name: string; agentType: string; email?: string | null; phone?: string | null; fax?: string | null; address?: string | null; npwp?: string | null; bankId?: string | null; bankName?: string | null; bankAccountNo?: string | null; isActive: boolean
+  managementFeeCalculation?: string | null; sharingFeeCalculation?: string | null
+  usePph23: boolean; usePph21: boolean; usePpn: boolean
+  activeDate?: string | null; agentLevel?: string | null; agentGroup?: string | null
+  parentAgentId?: string | null; parentAgentCode?: string | null; parentAgentName?: string | null
+  parentEffectiveDate?: string | null; depth: number; allowedFifo: boolean; description?: string | null
+  workflow: MiApprovableMeta
 }
 
 export interface MiAgentFeeRule {
@@ -295,7 +358,7 @@ export interface MiClientIndividualProfile {
   identityRegDate?: string | null; identityExpDate?: string | null; identityLifetime: boolean
   npwpNumber?: string | null; npwpRegDate?: string | null
   birthPlace?: string | null; birthDate?: string | null; birthCountry?: string | null
-  gender?: string | null; religion?: string | null; maritalStatus?: string | null; education?: string | null; mothersMaidenName?: string | null
+  gender?: string | null; religion?: string | null; maritalStatus?: string | null; education?: string | null; mothersMaidenName?: string | null; spouseName?: string | null
   nationality: string; email?: string | null; phoneNumber?: string | null; mobilePhone?: string | null; faxNumber?: string | null
   identityCountry?: string | null; identityProvince?: string | null; identityCity?: string | null; identityDistrict?: string | null; identitySubDistrict?: string | null; identityRt?: string | null; identityRw?: string | null; identityZipCode?: string | null; identityAddress?: string | null
   correspondenceSameAsIdentity: boolean; correspondenceCountry?: string | null; correspondenceProvince?: string | null; correspondenceCity?: string | null; correspondenceDistrict?: string | null; correspondenceSubDistrict?: string | null; correspondenceRt?: string | null; correspondenceRw?: string | null; correspondenceZipCode?: string | null; correspondenceAddress?: string | null
@@ -328,6 +391,7 @@ export interface MiClientInstitutionProfile {
 export interface MiClientBankAccount {
   id?: string; bankId: string; bankName?: string; bankBranchId?: string | null; bankBranchName?: string | null; currencyId: string; currencyCode?: string
   accountNumber: string; accountHolderName: string; bicCode?: string | null; biMemberCode?: string | null; isDefaultRedemption: boolean
+  activeStatus?: boolean; noBank?: number
 }
 
 export interface MiClientBeneficialOwner {
@@ -346,8 +410,8 @@ export interface MiClientFamilyMember {
 }
 
 export interface MiClientHeir {
-  id?: string; fullName: string; relationship: string; identityType?: string | null; identityNumber?: string | null
-  phoneNumber?: string | null; allocationPct?: number | null; address?: string | null
+  id?: string; fullName: string; relationship: string; relationshipOther?: string | null; identityType?: string | null; identityNumber?: string | null
+  phoneNumber?: string | null; email?: string | null; allocationPct?: number | null; address?: string | null
 }
 
 export interface MiClientShareholder {
@@ -405,6 +469,19 @@ export interface MiFundClientDetail extends MiFundClientListItem {
   amendments: MiClientAmendmentSnapshot[]
 }
 
+export interface MiTextExportFile {
+  fileName: string; contentType: string; content: string; rowCount: number
+}
+
+export interface BulkSidIfuaImportResult {
+  updatedCount: number; skippedCount: number; messages: string[]
+}
+
+export interface BatchRiskProfileRow {
+  positionDate: string; fundClientId: string; clientCode: string; sidNumber?: string | null; ifuaNumber?: string | null
+  displayName: string; occupationOrCompanyType?: string | null; weightedScore: number; riskProfileCode: string; riskProfileName: string
+}
+
 // =========================================================================
 // Fase 2 — Unit Registry Core & APERD Interfaces
 // =========================================================================
@@ -412,17 +489,25 @@ export interface MiUnitTransaction {
   id: string; entryDate: string; navDate: string; paymentDate?: string | null
   transactionType: 'Subscription' | 'Redemption' | 'SwitchingOut' | 'SwitchingIn' | 'UnitTransfer'
   transactionChannel: 'Direct' | 'APERD' | 'RegularInstruction'
+  transactionSubType: string
   fundId: string; fundCode: string; fundName: string; fundCashAccountId?: string | null; fundCashAccountSummary?: string | null
   counterpartFundId?: string | null; counterpartFundCode?: string | null; counterpartCashAccountId?: string | null; linkedSwitchPairId?: string | null
   transferGroupId?: string | null; transferDirection?: 'OUT' | 'IN' | null; counterpartClientId?: string | null; counterpartClientName?: string | null
-  fundClientId: string; clientCode: string; clientName: string; clientBankAccountId?: string | null; clientBankSummary?: string | null
+  fundClientId: string; clientCode: string; clientName: string; clientIfua?: string | null; clientBankAccountId?: string | null; clientBankSummary?: string | null
   agentId?: string | null; agentName?: string | null; currencyId: string; currencyCode: string
   inputMode: 'Amount' | 'Unit' | 'AllUnit'; grossAmount: number; feeType: 'Percent' | 'Amount'; feeCalculationType: 'Include' | 'Exclude'
   feePct: number; feeAmount: number; taxAmount: number; netAmount: number; totalCashAmount: number
   navPerUnit: number; estimatedUnits: number; settledUnits: number
   paymentMethod?: string | null; transferType?: string | null; sinvestReference?: string | null; description?: string | null
   isHighRiskBreached: boolean; breachReason?: string | null
+  postingStatus: 'Draft' | 'Posted' | 'Revised' | 'Voided'
+  postedAt?: string | null; postedBy?: string | null; revisedAt?: string | null; revisedBy?: string | null
+  distributedIncomeId?: string | null; regularInstructionId?: string | null
   workflow: MiApprovableMeta
+}
+
+export interface ImportUnitTrxResult {
+  importedCount: number; skippedCount: number; messages: string[]
 }
 
 export interface MiUnitTransactionPreviewContext {
@@ -446,10 +531,12 @@ export interface MiUnitTransactionPreviewContext {
 }
 
 export interface MiAperdStagingRow {
-  id: string; batchId: string; valueDate: string; sellingAgentCode: string; saReferenceNo: string
-  fundCode: string; resolvedFundId?: string | null; clientSid?: string | null; ifuaNo?: string | null
+  id: string; batchId: string; valueDate: string; paymentDate?: string | null
+  sellingAgentCode: string; sellingAgentName?: string | null; saReferenceNo: string; referenceNo?: string | null
+  fundCode: string; resolvedFundId?: string | null; counterpartFundCode?: string | null; resolvedCounterpartFundId?: string | null
+  clientSid?: string | null; ifuaNo?: string | null
   resolvedFundClientId?: string | null; resolvedClientName?: string | null
-  transactionType: string; grossAmount: number; feeAmount: number; netAmount: number; unitAmount?: number | null
+  transactionType: string; grossAmount: number; feePct: number; feeAmount: number; netAmount: number; unitAmount?: number | null
   paymentStatus: string; processingStatus: 'Staged' | 'Validated' | 'Promoted' | 'Failed'
   validationError?: string | null; promotedUnitTransactionId?: string | null
 }
@@ -462,6 +549,8 @@ export interface MiAperdImportBatch {
 
 export interface MiDistributedIncomeAllocation {
   id: string; fundClientId: string; clientCode: string; clientName: string
+  clientSid?: string | null; clientIfua?: string | null; salesChannel: 'Direct' | 'APERD'
+  agentCode?: string | null; agentName?: string | null
   eligibleUnits: number; grossIncomeAmount: number; taxAmount: number; netIncomeAmount: number
   payoutMode: string; reinvestedUnits: number
 }
@@ -469,26 +558,48 @@ export interface MiDistributedIncomeAllocation {
 export interface MiDistributedIncome {
   id: string; fundId: string; fundCode: string; fundName: string
   cumDate: string; exDate: string; paymentDate: string; distributionPolicyType: string
-  navDate: string; navPerUnit: number; totalCashAmount: number; incomePerUnit: number; cashThresholdAmount?: number | null
+  distributionMode: string; calculationBasis: string
+  navDate: string; navPerUnit: number; eligibleUnitPosition: number; totalCashAmount: number; incomePerUnit: number; cashThresholdAmount?: number | null
   postingStatus: string; postedAt?: string | null; postedBy?: string | null; revisedAt?: string | null; revisedBy?: string | null
   notes?: string | null; allocationCount: number; allocations: MiDistributedIncomeAllocation[]
   workflow: MiApprovableMeta
 }
 
+export interface DistributedIncomePreviewCalc {
+  fundId: string; fundCode: string; cumDate: string; navDate: string
+  resolvedNavPerUnit: number; navSource: string; eligibleUnitPosition: number
+  eligibleDirectClients: number; eligibleAperdClients: number
+  computedIncomePerUnit: number; computedTotalCashAmount: number
+}
+
 export interface MiRegularInstructionProject {
-  id: string; projectCode: string; name: string; description?: string | null; workflow: MiApprovableMeta
+  id: string; projectCode: string; name: string; bankId?: string | null; bankName?: string | null; description?: string | null; workflow: MiApprovableMeta
 }
 
 export interface MiRegularInstruction {
-  id: string; fundClientId: string; clientCode: string; clientName: string; fundId: string; fundCode: string
+  id: string; fundClientId: string; clientCode: string; clientName: string; clientIfua?: string | null; fundId: string; fundCode: string
   fundCashAccountId?: string | null; cashAccountNo?: string | null; projectId?: string | null; projectName?: string | null
   transactionType: string; startDate: string; expirationDate: string; debitDayOfMonth: number
-  grossAmount: number; feeType: string; feeValue: number; isActive: boolean; notes?: string | null; workflow: MiApprovableMeta
+  grossAmount: number; feeType: string; feeValue: number; netAmount: number
+  lastGeneratedDate?: string | null; generatedCount: number; isActive: boolean; notes?: string | null; workflow: MiApprovableMeta
+}
+
+export interface GenerateRegularInstructionPreviewRow {
+  regularInstructionId: string; documentNumber: string; executionDate: string
+  projectName?: string | null; clientIfua?: string | null; clientCode: string; clientName: string
+  fundCode: string; currencyCode: string; grossAmount: number; feeAmount: number; netAmount: number
+  bankName?: string | null; accountNumber?: string | null; accountName?: string | null; alreadyGenerated: boolean
+}
+
+export interface GenerateRegularInstructionResult {
+  executionDate: string; generatedCount: number; skippedCount: number; totalGrossAmount: number
+  createdDocumentNumbers: string[]
 }
 
 export interface MiUnitClientPosition {
   id: string; positionDate: string; positionScope: 'Direct' | 'APERD'
   fundId: string; fundCode: string; fundClientId: string; clientCode: string; clientName: string
+  clientSid?: string | null; clientIfua?: string | null
   openingUnits: number; subscriptionUnits: number; redemptionUnits: number
   switchInUnits: number; switchOutUnits: number; dividendUnits: number; closingUnits: number
   navPerUnit: number; marketValue: number; averageUnitCostNav: number; batchTag?: string | null
@@ -497,13 +608,15 @@ export interface MiUnitClientPosition {
 export interface MiUnitFeeSummary {
   id: string; periodFrom: string; periodTo: string; positionDate: string
   fundId: string; fundCode: string; fundClientId: string; clientCode: string; clientName: string
-  agentId?: string | null; agentName?: string | null; closingUnits: number; aumValue: number
-  managementFeePct: number; managementFeeAmount: number; sharingFeePct: number; sharingFeeAmount: number; batchTag?: string | null
+  clientSid?: string | null; clientIfua?: string | null
+  agentId?: string | null; agentName?: string | null; feeScope: string; closingUnits: number; aumValue: number
+  managementFeePct: number; managementFeeAmount: number; sharingFeePct: number; sharingFeeAmount: number
+  useDsc: boolean; dscHoldingDays?: number | null; dscFeePct: number; dscFeeAmount: number; batchTag?: string | null
 }
 
 export interface MiUnitReconcileItem {
   id: string; fundId: string; fundCode: string; fundClientId: string; clientCode: string; clientName: string
-  externalAccountRef?: string | null; internalUnits: number; externalUnits: number; varianceUnits: number
+  externalAccountRef?: string | null; internalUnits: number; externalUnits: number; varianceUnits: number; adjustmentUnits: number
   matchStatus: 'Matched' | 'Variance' | 'Adjusted'; adjustmentRemarks?: string | null; adjustedAt?: string | null; adjustedBy?: string | null
 }
 

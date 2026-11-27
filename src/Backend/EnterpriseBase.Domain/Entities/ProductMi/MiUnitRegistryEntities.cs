@@ -10,6 +10,8 @@ public class MiRegularInstructionProject : ApprovableEntity<Guid>
 {
     public string ProjectCode { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    public Guid? BankId { get; set; } // Freedcamp #63818937
+    public MiBank? Bank { get; set; }
     public string? Description { get; set; }
 
     public ICollection<MiRegularInstruction> Instructions { get; set; } = [];
@@ -33,6 +35,9 @@ public class MiRegularInstruction : ApprovableEntity<Guid>
     public decimal GrossAmount { get; set; } // decimal(22,4)
     public MiFeeType FeeType { get; set; } = MiFeeType.Percent;
     public decimal FeeValue { get; set; } // Percent or Fixed Amount
+    public decimal NetAmount { get; set; } // decimal(22,4) — Freedcamp #63816910
+    public DateOnly? LastGeneratedDate { get; set; }
+    public int GeneratedCount { get; set; }
     public bool IsActive { get; set; } = true;
     public string? Notes { get; set; }
 }
@@ -57,11 +62,15 @@ public class MiAperdTransactionStaging : AuditableEntity<Guid>
     public Guid BatchId { get; set; }
     public MiAperdImportBatch Batch { get; set; } = null!;
     public DateOnly ValueDate { get; set; }
+    public DateOnly? PaymentDate { get; set; } // Freedcamp #63172256
     public string SellingAgentCode { get; set; } = string.Empty;
     public string SaReferenceNo { get; set; } = string.Empty;
+    public string? ReferenceNo { get; set; } // S-INVEST Reference No (#63172256)
     public string FundCode { get; set; } = string.Empty;
     public Guid? ResolvedFundId { get; set; }
     public MiFund? ResolvedFund { get; set; }
+    public string? CounterpartFundCode { get; set; } // For APERD Switching
+    public Guid? ResolvedCounterpartFundId { get; set; }
 
     public string? ClientSid { get; set; }
     public string? IfuaNo { get; set; }
@@ -70,6 +79,7 @@ public class MiAperdTransactionStaging : AuditableEntity<Guid>
 
     public MiUnitTransactionType TransactionType { get; set; } = MiUnitTransactionType.Subscription;
     public decimal GrossAmount { get; set; }
+    public decimal FeePct { get; set; } // Freedcamp #63172256 / #71811324
     public decimal FeeAmount { get; set; }
     public decimal NetAmount { get; set; }
     public decimal? UnitAmount { get; set; }
@@ -142,6 +152,18 @@ public class MiUnitTransaction : ApprovableEntity<Guid>
     public bool IsHighRiskBreached { get; set; }
     public string? BreachReason { get; set; }
 
+    // Posting & Revise Lifecycle + SubType + Cross-Links (Freedcamp #69796994, #71810030, #71811181)
+    public string TransactionSubType { get; set; } = "Ordinary"; // Ordinary | TransferUnit | Dividend | DividendCash
+    public MiPostingStatus PostingStatus { get; set; } = MiPostingStatus.Draft;
+    public DateTime? PostedAt { get; set; }
+    public string? PostedBy { get; set; }
+    public DateTime? RevisedAt { get; set; }
+    public string? RevisedBy { get; set; }
+    public Guid? DistributedIncomeId { get; set; }
+    public MiDistributedIncome? DistributedIncome { get; set; }
+    public Guid? RegularInstructionId { get; set; }
+    public MiRegularInstruction? RegularInstruction { get; set; }
+
     public Guid? AperdStagingId { get; set; }
 }
 
@@ -154,8 +176,11 @@ public class MiDistributedIncome : ApprovableEntity<Guid>
     public DateOnly ExDate { get; set; }
     public DateOnly PaymentDate { get; set; }
     public MiDistributionPolicyType DistributionPolicyType { get; set; } = MiDistributionPolicyType.Cash;
+    public string DistributionMode { get; set; } = "Confirmed"; // Confirmed | Projection (#66830230)
+    public string CalculationBasis { get; set; } = "PerUnit"; // PerUnit | TotalCash (#63792835)
     public DateOnly NavDate { get; set; }
     public decimal NavPerUnit { get; set; } // decimal(24,10)
+    public decimal EligibleUnitPosition { get; set; } // decimal(24,10)
     public decimal TotalCashAmount { get; set; } // decimal(22,4)
     public decimal IncomePerUnit { get; set; } // decimal(24,10)
     public decimal? CashThresholdAmount { get; set; } // Optional: If > threshold then Cash, else Reinvest
@@ -229,6 +254,11 @@ public class MiUnitFeeSummary : AuditableEntity<Guid>
     public decimal ManagementFeeAmount { get; set; } // decimal(22,4)
     public decimal SharingFeePct { get; set; }
     public decimal SharingFeeAmount { get; set; } // decimal(22,4)
+    public string FeeScope { get; set; } = "Direct"; // Direct | InDirect (#66533215 / #66533218)
+    public bool UseDsc { get; set; } // Freedcamp #73672895 / #73673019
+    public int? DscHoldingDays { get; set; }
+    public decimal DscFeePct { get; set; }
+    public decimal DscFeeAmount { get; set; }
     public string? BatchTag { get; set; }
 }
 
@@ -259,6 +289,7 @@ public class MiUnitReconcileItem : AuditableEntity<Guid>
     public decimal InternalUnits { get; set; } // decimal(24,10)
     public decimal ExternalUnits { get; set; } // decimal(24,10)
     public decimal VarianceUnits { get; set; } // decimal(24,10)
+    public decimal AdjustmentUnits { get; set; } // decimal(24,10) — Freedcamp #63175393
     public MiReconcileMatchStatus MatchStatus { get; set; } = MiReconcileMatchStatus.Matched;
     public string? AdjustmentRemarks { get; set; }
     public DateTime? AdjustedAt { get; set; }

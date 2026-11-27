@@ -50,6 +50,15 @@ public sealed class MiUnitTransactionsController(ProductMiUnitRegistryService sv
         => StatusCode(201, ApiResponse<IReadOnlyList<MiUnitTransactionDto>>.Ok(
             await svc.CreateUnitTransactionAsync(req, ct), "Unit transaction created."));
 
+    [HttpPut("{id:guid}")]
+    [HasPermission(Permissions.MiUnitTransactions.Manage)]
+    public async Task<ActionResult<ApiResponse<MiUnitTransactionDto>>> Update(
+        Guid id,
+        [FromBody] CreateMiUnitTransactionRequest req,
+        CancellationToken ct)
+        => Ok(ApiResponse<MiUnitTransactionDto>.Ok(
+            await svc.UpdateUnitTransactionAsync(id, req, ct), "Unit transaction draft updated."));
+
     [HttpPost("{id:guid}/workflow/{actionName}")]
     [HasPermission(Permissions.MiUnitTransactions.Submit)]
     public async Task<ActionResult<ApiResponse<MiUnitTransactionDto>>> Workflow(
@@ -57,6 +66,38 @@ public sealed class MiUnitTransactionsController(ProductMiUnitRegistryService sv
         => Ok(ApiResponse<MiUnitTransactionDto>.Ok(
             await svc.WorkflowUnitTransactionAsync(id, actionName, req?.Remarks, ct),
             $"Unit transaction workflow '{actionName}' completed."));
+
+    [HttpPost("{id:guid}/post")]
+    [HasPermission(Permissions.MiUnitTransactions.Submit)]
+    public async Task<ActionResult<ApiResponse<MiUnitTransactionDto>>> Post(Guid id, CancellationToken ct)
+        => Ok(ApiResponse<MiUnitTransactionDto>.Ok(
+            await svc.PostUnitTransactionAsync(id, ct), "Unit transaction posted."));
+
+    [HttpPost("{id:guid}/revise")]
+    [HasPermission(Permissions.MiUnitTransactions.Submit)]
+    public async Task<ActionResult<ApiResponse<MiUnitTransactionDto>>> Revise(
+        Guid id, [FromBody] MiWorkflowActionRequest? req, CancellationToken ct)
+        => Ok(ApiResponse<MiUnitTransactionDto>.Ok(
+            await svc.ReviseUnitTransactionAsync(id, req?.Remarks, ct), "Unit transaction revised."));
+
+    [HttpGet("export")]
+    [HasPermission(Permissions.MiUnitTransactions.View)]
+    public async Task<ActionResult<ApiResponse<MiTextExportFileDto>>> Export(
+        [FromQuery] string mode = "SINVEST",
+        [FromQuery] MiUnitTransactionType? type = null,
+        [FromQuery] DateOnly? dateFrom = null,
+        [FromQuery] DateOnly? dateTo = null,
+        [FromQuery] Guid? fundId = null,
+        CancellationToken ct = default)
+        => Ok(ApiResponse<MiTextExportFileDto>.Ok(
+            await svc.ExportUnitTransactionsAsync(mode, type, dateFrom, dateTo, fundId, ct)));
+
+    [HttpPost("import-text")]
+    [HasPermission(Permissions.MiUnitTransactions.Manage)]
+    public async Task<ActionResult<ApiResponse<ImportUnitTrxResultDto>>> ImportText(
+        [FromBody] ImportUnitTrxTextRequest req, CancellationToken ct)
+        => Ok(ApiResponse<ImportUnitTrxResultDto>.Ok(
+            await svc.ImportUnitTransactionsTextAsync(req, ct), "Unit transaction text batch processed."));
 }
 
 // =========================================================================
@@ -69,8 +110,9 @@ public sealed class MiAperdController(ProductMiUnitRegistryService svc) : Contro
 {
     [HttpGet("batches")]
     [HasPermission(Permissions.MiAperd.View)]
-    public async Task<ActionResult<ApiResponse<IReadOnlyList<MiAperdImportBatchDto>>>> GetBatches(CancellationToken ct)
-        => Ok(ApiResponse<IReadOnlyList<MiAperdImportBatchDto>>.Ok(await svc.GetAperdBatchesAsync(ct)));
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<MiAperdImportBatchDto>>>> GetBatches(
+        [FromQuery] DateOnly? valueDate, CancellationToken ct)
+        => Ok(ApiResponse<IReadOnlyList<MiAperdImportBatchDto>>.Ok(await svc.GetAperdBatchesAsync(valueDate, ct)));
 
     [HttpPost("batches")]
     [HasPermission(Permissions.MiAperd.Import)]
@@ -79,12 +121,22 @@ public sealed class MiAperdController(ProductMiUnitRegistryService svc) : Contro
         => StatusCode(201, ApiResponse<MiAperdImportBatchDto>.Ok(
             await svc.ImportAperdBatchAsync(req, ct), "APERD staging batch imported & validated."));
 
+    [HttpPost("batches/import-text")]
+    [HasPermission(Permissions.MiAperd.Import)]
+    public async Task<ActionResult<ApiResponse<MiAperdImportBatchDto>>> ImportTextBatch(
+        [FromBody] ImportAperdTextRequest req, CancellationToken ct)
+        => StatusCode(201, ApiResponse<MiAperdImportBatchDto>.Ok(
+            await svc.ImportAperdTextAsync(req, ct), "APERD text/CSV batch imported & validated."));
+
     [HttpPost("batches/{batchId:guid}/promote")]
     [HasPermission(Permissions.MiAperd.Promote)]
     public async Task<ActionResult<ApiResponse<PromoteAperdResultDto>>> PromoteBatch(
-        Guid batchId, [FromQuery] bool submitImmediately = true, CancellationToken ct = default)
+        Guid batchId,
+        [FromBody] PromoteAperdRequest? req = null,
+        [FromQuery] bool submitImmediately = true,
+        CancellationToken ct = default)
         => Ok(ApiResponse<PromoteAperdResultDto>.Ok(
-            await svc.PromoteAperdBatchAsync(batchId, submitImmediately, ct),
+            await svc.PromoteAperdBatchAsync(batchId, req ?? new PromoteAperdRequest(null, null, submitImmediately), ct),
             "Validated APERD rows promoted into Unit Transactions."));
 }
 
@@ -117,9 +169,13 @@ public sealed class MiPositionsController(ProductMiUnitRegistryService svc) : Co
     [HttpGet("unit-fees")]
     [HasPermission(Permissions.MiPositions.View)]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<MiUnitFeeSummaryDto>>>> GetUnitFees(
-        [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? fundId, CancellationToken ct)
+        [FromQuery] DateOnly? dateFrom,
+        [FromQuery] DateOnly? dateTo,
+        [FromQuery] Guid? fundId,
+        [FromQuery] string? feeScope,
+        CancellationToken ct)
         => Ok(ApiResponse<IReadOnlyList<MiUnitFeeSummaryDto>>.Ok(
-            await svc.GetUnitFeeSummariesAsync(dateFrom, dateTo, fundId, ct)));
+            await svc.GetUnitFeeSummariesAsync(dateFrom, dateTo, fundId, feeScope, ct)));
 
     [HttpPost("unit-fees/generate")]
     [HasPermission(Permissions.MiPositions.Generate)]
@@ -139,6 +195,13 @@ public sealed class MiPositionsController(ProductMiUnitRegistryService svc) : Co
         [FromBody] CreateUnitReconcileRequest req, CancellationToken ct)
         => StatusCode(201, ApiResponse<MiUnitReconcileBatchDto>.Ok(
             await svc.CreateUnitReconcileBatchAsync(req, ct), "Unit Reconcile batch processed."));
+
+    [HttpPost("reconcile/import-text")]
+    [HasPermission(Permissions.MiPositions.Reconcile)]
+    public async Task<ActionResult<ApiResponse<MiUnitReconcileBatchDto>>> ImportReconcileText(
+        [FromBody] ImportUnitReconcileTextRequest req, CancellationToken ct)
+        => StatusCode(201, ApiResponse<MiUnitReconcileBatchDto>.Ok(
+            await svc.ImportUnitReconcileTextAsync(req, ct), "Unit Reconcile text/CSV batch imported."));
 
     [HttpPost("reconcile/items/{itemId:guid}/adjust")]
     [HasPermission(Permissions.MiPositions.Reconcile)]
@@ -161,12 +224,32 @@ public sealed class MiDistributedIncomeController(ProductMiUnitRegistryService s
     public async Task<ActionResult<ApiResponse<IReadOnlyList<MiDistributedIncomeDto>>>> GetList(CancellationToken ct)
         => Ok(ApiResponse<IReadOnlyList<MiDistributedIncomeDto>>.Ok(await svc.GetDistributedIncomesAsync(ct)));
 
+    [HttpGet("preview-calc")]
+    [HasPermission(Permissions.MiDistributedIncome.View)]
+    public async Task<ActionResult<ApiResponse<DistributedIncomePreviewCalcDto>>> PreviewCalc(
+        [FromQuery] Guid fundId,
+        [FromQuery] DateOnly cumDate,
+        [FromQuery] DateOnly navDate,
+        [FromQuery] string calculationBasis = "PerUnit",
+        [FromQuery] decimal? incomePerUnit = null,
+        [FromQuery] decimal? totalCashAmount = null,
+        CancellationToken ct = default)
+        => Ok(ApiResponse<DistributedIncomePreviewCalcDto>.Ok(
+            await svc.RecalculateDistributedIncomePreviewAsync(fundId, cumDate, navDate, calculationBasis, incomePerUnit, totalCashAmount, ct)));
+
     [HttpPost]
     [HasPermission(Permissions.MiDistributedIncome.Manage)]
     public async Task<ActionResult<ApiResponse<MiDistributedIncomeDto>>> Create(
         [FromBody] CreateMiDistributedIncomeRequest req, CancellationToken ct)
         => StatusCode(201, ApiResponse<MiDistributedIncomeDto>.Ok(
-            await svc.CreateDistributedIncomeAsync(req, ct), "Distributed income schedule created."));
+            await svc.SaveDistributedIncomeAsync(null, req, ct), "Distributed income schedule created."));
+
+    [HttpPut("{id:guid}")]
+    [HasPermission(Permissions.MiDistributedIncome.Manage)]
+    public async Task<ActionResult<ApiResponse<MiDistributedIncomeDto>>> Update(
+        Guid id, [FromBody] CreateMiDistributedIncomeRequest req, CancellationToken ct)
+        => Ok(ApiResponse<MiDistributedIncomeDto>.Ok(
+            await svc.SaveDistributedIncomeAsync(id, req, ct), "Distributed income schedule updated."));
 
     [HttpPost("{id:guid}/workflow/{actionName}")]
     [HasPermission(Permissions.MiDistributedIncome.Approve)]
@@ -188,6 +271,13 @@ public sealed class MiDistributedIncomeController(ProductMiUnitRegistryService s
         => Ok(ApiResponse<MiDistributedIncomeDto>.Ok(
             await svc.PostOrReviseDistributedIncomeAsync(id, isRevise: true, ct), "Distributed income allocations revised."));
 
+    [HttpGet("{id:guid}/export")]
+    [HasPermission(Permissions.MiDistributedIncome.View)]
+    public async Task<ActionResult<ApiResponse<MiTextExportFileDto>>> Export(
+        Guid id, [FromQuery] string mode = "SINVEST", CancellationToken ct = default)
+        => Ok(ApiResponse<MiTextExportFileDto>.Ok(
+            await svc.ExportDistributedIncomeAsync(id, mode, ct)));
+
     [HttpGet("regular-projects")]
     [HasPermission(Permissions.MiRegularInstructions.View)]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<MiRegularInstructionProjectDto>>>> GetRegularProjects(CancellationToken ct)
@@ -198,7 +288,22 @@ public sealed class MiDistributedIncomeController(ProductMiUnitRegistryService s
     public async Task<ActionResult<ApiResponse<MiRegularInstructionProjectDto>>> SaveRegularProject(
         [FromBody] SaveMiRegularInstructionProjectRequest req, CancellationToken ct)
         => StatusCode(201, ApiResponse<MiRegularInstructionProjectDto>.Ok(
-            await svc.SaveRegularProjectAsync(req, ct), "Regular instruction project saved."));
+            await svc.SaveRegularProjectAsync(null, req, ct), "Regular instruction project saved."));
+
+    [HttpPut("regular-projects/{id:guid}")]
+    [HasPermission(Permissions.MiRegularInstructions.Manage)]
+    public async Task<ActionResult<ApiResponse<MiRegularInstructionProjectDto>>> UpdateRegularProject(
+        Guid id, [FromBody] SaveMiRegularInstructionProjectRequest req, CancellationToken ct)
+        => Ok(ApiResponse<MiRegularInstructionProjectDto>.Ok(
+            await svc.SaveRegularProjectAsync(id, req, ct), "Regular instruction project updated."));
+
+    [HttpPost("regular-projects/{id:guid}/workflow/{actionName}")]
+    [HasPermission(Permissions.MiRegularInstructions.Manage)]
+    public async Task<ActionResult<ApiResponse<MiRegularInstructionProjectDto>>> WorkflowRegularProject(
+        Guid id, string actionName, [FromBody] MiWorkflowActionRequest? req, CancellationToken ct)
+        => Ok(ApiResponse<MiRegularInstructionProjectDto>.Ok(
+            await svc.WorkflowRegularProjectAsync(id, actionName, req?.Remarks, ct),
+            $"Regular instruction project workflow '{actionName}' completed."));
 
     [HttpGet("regular-instructions")]
     [HasPermission(Permissions.MiRegularInstructions.View)]
@@ -210,5 +315,37 @@ public sealed class MiDistributedIncomeController(ProductMiUnitRegistryService s
     public async Task<ActionResult<ApiResponse<MiRegularInstructionDto>>> SaveRegularInstruction(
         [FromBody] SaveMiRegularInstructionRequest req, CancellationToken ct)
         => StatusCode(201, ApiResponse<MiRegularInstructionDto>.Ok(
-            await svc.SaveRegularInstructionAsync(req, ct), "Regular instruction saved."));
+            await svc.SaveRegularInstructionAsync(null, req, ct), "Regular instruction saved."));
+
+    [HttpPut("regular-instructions/{id:guid}")]
+    [HasPermission(Permissions.MiRegularInstructions.Manage)]
+    public async Task<ActionResult<ApiResponse<MiRegularInstructionDto>>> UpdateRegularInstruction(
+        Guid id, [FromBody] SaveMiRegularInstructionRequest req, CancellationToken ct)
+        => Ok(ApiResponse<MiRegularInstructionDto>.Ok(
+            await svc.SaveRegularInstructionAsync(id, req, ct), "Regular instruction updated."));
+
+    [HttpPost("regular-instructions/{id:guid}/workflow/{actionName}")]
+    [HasPermission(Permissions.MiRegularInstructions.Manage)]
+    public async Task<ActionResult<ApiResponse<MiRegularInstructionDto>>> WorkflowRegularInstruction(
+        Guid id, string actionName, [FromBody] MiWorkflowActionRequest? req, CancellationToken ct)
+        => Ok(ApiResponse<MiRegularInstructionDto>.Ok(
+            await svc.WorkflowRegularInstructionAsync(id, actionName, req?.Remarks, ct),
+            $"Regular instruction workflow '{actionName}' completed."));
+
+    [HttpGet("regular-instructions/generate-preview")]
+    [HasPermission(Permissions.MiRegularInstructions.View)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<GenerateRegularInstructionPreviewRowDto>>>> GeneratePreview(
+        [FromQuery] DateOnly executionDate,
+        [FromQuery] Guid? projectId = null,
+        [FromQuery] Guid? fundId = null,
+        CancellationToken ct = default)
+        => Ok(ApiResponse<IReadOnlyList<GenerateRegularInstructionPreviewRowDto>>.Ok(
+            await svc.PreviewRegularInstructionsForGenerateAsync(executionDate, projectId, fundId, ct)));
+
+    [HttpPost("regular-instructions/generate")]
+    [HasPermission(Permissions.MiRegularInstructions.Manage)]
+    public async Task<ActionResult<ApiResponse<GenerateRegularInstructionResultDto>>> GenerateRegular(
+        [FromBody] GenerateRegularInstructionRequest req, CancellationToken ct)
+        => Ok(ApiResponse<GenerateRegularInstructionResultDto>.Ok(
+            await svc.GenerateRegularInstructionsAsync(req, ct), "Regular instruction transactions generated."));
 }

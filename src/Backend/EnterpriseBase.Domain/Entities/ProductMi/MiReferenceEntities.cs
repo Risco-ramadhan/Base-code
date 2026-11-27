@@ -66,12 +66,30 @@ public class MiDepartment : AuditableEntity<Guid>
     public string? Description { get; set; }
 }
 
+/// <summary>
+/// Dynamic Master Value lookup catalog (Country, Bond Rating, KYC Risk, Occupation, Source of Fund, etc.).
+/// Follows Freedcamp [65520382]: Type, Code, DescOne, DescTwo, Priority, Score, HighRisk + Approval Workflow.
+/// </summary>
+public class MiMasterValue : ApprovableEntity<Guid>
+{
+    public string TypeCode { get; set; } = string.Empty; // e.g. COUNTRY, BOND_RATING, OCCUPATION, SOURCE_OF_FUND
+    public string Code { get; set; } = string.Empty;
+    public string DescOne { get; set; } = string.Empty;
+    public string? DescTwo { get; set; }
+    public int Priority { get; set; }
+    public decimal? Score { get; set; }
+    public bool IsHighRisk { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
 public class MiBank : ApprovableEntity<Guid>
 {
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? SwiftCode { get; set; }
     public string? BiCode { get; set; }
+    public string CountryCode { get; set; } = "ID";
+    public string? SapCustId { get; set; } // Freedcamp #73172331
     public MiInterestDaysBasis InterestDaysBasis { get; set; } = MiInterestDaysBasis.Actual365;
     public MiInterestPaymentType InterestPaymentType { get; set; } = MiInterestPaymentType.Maturity;
     public int? SpecificPaymentDay { get; set; } // 1..31 when InterestPaymentType == SpecificDate
@@ -89,6 +107,7 @@ public class MiBankBranch : ApprovableEntity<Guid>
     public string Name { get; set; } = string.Empty;
     public string? City { get; set; }
     public string? Address { get; set; }
+    public bool IsDefaultBankBranch { get; set; } // Freedcamp #67349816 (hidden when Bank.IsCustodian == true)
 }
 
 public class MiCounterpart : ApprovableEntity<Guid>
@@ -96,6 +115,21 @@ public class MiCounterpart : ApprovableEntity<Guid>
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public MiCounterpartType CounterpartType { get; set; } = MiCounterpartType.Broker;
+    public string? OffshoreName { get; set; }
+    public string? SinvestCode { get; set; }
+    public string? MarketCode { get; set; }
+    public int DecimalPlaces { get; set; } = 2;
+    public MiRoundingMode RoundingMode { get; set; } = MiRoundingMode.HalfUp;
+    public decimal? StampDutyFee { get; set; }
+    public decimal? LimitTransactionStampDuty { get; set; }
+    public string? ContactPerson { get; set; }
+    public string? Fax { get; set; }
+    public string? Description { get; set; }
+    public string CountryCode { get; set; } = "ID";
+    public Guid? CurrencyId { get; set; }
+    public MiCurrency? Currency { get; set; }
+    public string? SafekeepingAccountNo { get; set; }
+    public string? PlaceOfSettlement { get; set; }
     public string? Npwp { get; set; }
     public string? BicCode { get; set; }
     public string? Email { get; set; }
@@ -107,6 +141,7 @@ public class MiCounterpart : ApprovableEntity<Guid>
 
 public class MiCounterpartCommission : ApprovableEntity<Guid>
 {
+    public string? CommissionCode { get; set; }
     public DateOnly EffectiveDate { get; set; }
     public Guid CounterpartId { get; set; }
     public MiCounterpart Counterpart { get; set; } = null!;
@@ -115,12 +150,30 @@ public class MiCounterpartCommission : ApprovableEntity<Guid>
     public Guid CurrencyId { get; set; }
     public MiCurrency Currency { get; set; } = null!;
     public MiBoardType BoardType { get; set; } = MiBoardType.RG;
+    public bool DefaultTax { get; set; } = true; // Freedcamp #64271636
     public decimal BrokerageFeePct { get; set; }
     public decimal CommissionPct { get; set; }
     public decimal LevyPct { get; set; }
     public decimal KpeiPct { get; set; }
     public decimal VatPct { get; set; }
     public decimal WhtPct { get; set; }
+    public decimal IncomeTaxSellPct { get; set; } = 0.10m;
+    public string? OtcType { get; set; } // "Percent" | "Amount" | null
+    public decimal? OtcValue { get; set; }
+
+    // Per-component rounding & decimal precision
+    public MiRoundingMode RoundingCommission { get; set; } = MiRoundingMode.HalfUp;
+    public int DecimalCommission { get; set; } = 2;
+    public MiRoundingMode RoundingLevy { get; set; } = MiRoundingMode.HalfUp;
+    public int DecimalLevy { get; set; } = 2;
+    public MiRoundingMode RoundingKpei { get; set; } = MiRoundingMode.HalfUp;
+    public int DecimalKpei { get; set; } = 2;
+    public MiRoundingMode RoundingVat { get; set; } = MiRoundingMode.HalfUp;
+    public int DecimalVat { get; set; } = 2;
+    public MiRoundingMode RoundingWht { get; set; } = MiRoundingMode.HalfUp;
+    public int DecimalWht { get; set; } = 2;
+    public MiRoundingMode RoundingIncomeTaxSell { get; set; } = MiRoundingMode.HalfUp;
+    public int DecimalIncomeTaxSell { get; set; } = 2;
 }
 
 public class MiHolding : ApprovableEntity<Guid>
@@ -168,7 +221,12 @@ public class MiInstrument : ApprovableEntity<Guid>
 {
     public string Code { get; set; } = string.Empty; // Ticker / Series (e.g. BBCA, FR0100, SRBI-12M)
     public string Name { get; set; } = string.Empty;
+    public string? ShortName { get; set; }
     public string? IsinCode { get; set; }
+    public string? BloombergIsin { get; set; }
+    public string? BloombergCode { get; set; }
+    public string? Sedol { get; set; } // Equity offshore/global identifier (#69034328)
+    public string CountryCode { get; set; } = "ID";
     public MiInstrumentGroup InstrumentGroup { get; set; } = MiInstrumentGroup.Equity;
     public MiInstrumentSubType SubType { get; set; } = MiInstrumentSubType.Stock;
 
@@ -183,11 +241,13 @@ public class MiInstrument : ApprovableEntity<Guid>
 
     public string MarketCode { get; set; } = "IDX";
     public int LotSize { get; set; } = 100;
+    public int LotInShare { get; set; } = 100; // Freedcamp #68931503
     public decimal? CouponRatePct { get; set; }
     public DateOnly? IssueDate { get; set; }
     public DateOnly? MaturityDate { get; set; }
     public int? CouponFrequencyPerYear { get; set; }
     public MiInterestDaysBasis? InterestDaysBasis { get; set; }
+    public bool IsAffiliated { get; set; }
     public bool IsOffshore { get; set; }
     public bool IsActive { get; set; } = true;
 }
@@ -217,6 +277,8 @@ public class MiClosePrice : ApprovableEntity<Guid>
     public MiInstrument Instrument { get; set; } = null!;
     public MiPriceSource PriceSource { get; set; } = MiPriceSource.IDX;
     public decimal ClosePrice { get; set; } // decimal(24,10)
+    public decimal? LowPrice { get; set; } // Freedcamp #64251444
+    public decimal? HighPrice { get; set; } // Freedcamp #64251444
     public decimal? BidPrice { get; set; }
     public decimal? AskPrice { get; set; }
     public decimal? DirtyPrice { get; set; }
