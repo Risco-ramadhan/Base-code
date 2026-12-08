@@ -1,16 +1,19 @@
+using System.Data;
+using Dapper;
 using EnterpriseBase.Application.Common.CQRS;
 using EnterpriseBase.Application.Common.Interfaces;
 using EnterpriseBase.Application.Common.Models;
 using EnterpriseBase.Application.Features.Users;
 using EnterpriseBase.Domain.Entities;
 using EnterpriseBase.Domain.Exceptions;
-using EnterpriseBase.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using EnterpriseBase.Infrastructure.Persistence.Dapper;
 
 namespace EnterpriseBase.Infrastructure.Handlers;
 
 public sealed class UserHandlers(
-    AppDbContext dbContext,
+    ISqlConnectionFactory connectionFactory,
+    IDapperUnitOfWork unitOfWork,
+    IDapperAuditService auditService,
     IPasswordHasher passwordHasher) :
     IQueryHandler<GetUsersQuery, PagedResponse<UserListItemDto>>,
     IQueryHandler<GetUserByIdQuery, UserListItemDto>,
@@ -23,43 +26,46 @@ public sealed class UserHandlers(
     {
         var page = query.Page < 1 ? 1 : query.Page;
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
+        var offset = (page - 1) * pageSize;
 
-        var usersQuery = dbContext.Users
-            .AsNoTracking()
-            .Include(u => u.UserRoles)
-                .ThenInclude(ur => ur.Role)
-            .AsQueryable();
+        await using var lease = await connectionFactory.OpenConnectionAsync(cancellationToken);
+
+        var where = "u.IsDeleted = 0";
+        var param = new DynamicParameters();
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var term = query.Search.Trim().ToLowerInvariant();
-            usersQuery = usersQuery.Where(u =>
-                u.Username.ToLower().Contains(term) ||
-                u.Email.ToLower().Contains(term) ||
-                u.FullName.ToLower().Contains(term) ||
-                (u.JobTitle != null && u.JobTitle.ToLower().Contains(term)));
+            where += " AND (LOWER(u.Username) LIKE @Term OR LOWER(u.Email) LIKE @Term OR LOWER(u.FullName) LIKE @Term OR LOWER(COALESCE(u.JobTitle, '')) LIKE @Term)";
+            param.Add("Term", $"%{query.Search.Trim().ToLowerInvariant()}%");
         }
 
         if (query.RoleId.HasValue)
         {
-            usersQuery = usersQuery.Where(u => u.UserRoles.Any(ur => ur.RoleId == query.RoleId.Value));
+            where += " AND EXISTS (SELECT 1 FROM AppUserRoles ur WHERE ur.UserId = u.Id AND ur.RoleId = @RoleId)";
+            param.Add("RoleId", query.RoleId.Value);
         }
 
         if (query.IsActive.HasValue)
         {
-            usersQuery = usersQuery.Where(u => u.IsActive == query.IsActive.Value);
+            where += " AND u.IsActive = @IsActive";
+            param.Add("IsActive", query.IsActive.Value);
         }
 
-        var totalCount = await usersQuery.CountAsync(cancellationToken);
-        var items = await usersQuery
-            .OrderByDescending(u => u.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken);
+        param.Add("Offset", offset);
+        param.Add("PageSize", pageSize);
+
+        var totalCount = await lease.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            $"SELECT COUNT(1) FROM AppUsers u WHERE {where};", param, cancellationToken: cancellationToken));
+
+        var users = (await lease.Connection.QueryAsync<AppUser>(new CommandDefinition(
+            $"SELECT u.* FROM AppUsers u WHERE {where} {lease.Dialect.Paginate("ORDER BY u.CreatedAt DESC")};",
+            param, cancellationToken: cancellationToken))).ToList();
+
+        var rolesByUser = await LoadRolesByUserAsync(lease.Connection, null, users.Select(u => u.Id), cancellationToken);
 
         return new PagedResponse<UserListItemDto>
         {
-            Items = items.Select(MapToDto).ToList(),
+            Items = users.Select(u => MapToDto(u, rolesByUser.GetValueOrDefault(u.Id) ?? [])).ToList(),
             Page = page,
             PageSize = pageSize,
             TotalCount = totalCount
@@ -68,14 +74,8 @@ public sealed class UserHandlers(
 
     public async Task<UserListItemDto> HandleAsync(GetUserByIdQuery query, CancellationToken cancellationToken = default)
     {
-        var user = await dbContext.Users
-            .AsNoTracking()
-            .Include(u => u.UserRoles)
-                .ThenInclude(ur => ur.Role)
-            .FirstOrDefaultAsync(u => u.Id == query.Id, cancellationToken)
-            ?? throw new NotFoundException("User not found.");
-
-        return MapToDto(user);
+        await using var lease = await connectionFactory.OpenConnectionAsync(cancellationToken);
+        return await LoadSingleDtoAsync(lease.Connection, null, query.Id, cancellationToken);
     }
 
     public async Task<UserListItemDto> HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
@@ -89,12 +89,22 @@ public sealed class UserHandlers(
         var normalizedUsername = command.Username.Trim().ToLowerInvariant();
         var normalizedEmail = command.Email.Trim().ToLowerInvariant();
 
-        if (await dbContext.Users.IgnoreQueryFilters().AnyAsync(u => u.Username.ToLower() == normalizedUsername, cancellationToken))
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: cancellationToken);
+
+        var usernameExists = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM AppUsers WHERE LOWER(Username) = @Username;",
+            new { Username = normalizedUsername }, scope.Transaction, cancellationToken: cancellationToken));
+        if (usernameExists > 0)
             throw new ConflictException($"Username '{command.Username}' is already taken.");
 
-        if (await dbContext.Users.IgnoreQueryFilters().AnyAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken))
+        var emailExists = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM AppUsers WHERE LOWER(Email) = @Email;",
+            new { Email = normalizedEmail }, scope.Transaction, cancellationToken: cancellationToken));
+        if (emailExists > 0)
             throw new ConflictException($"Email '{command.Email}' is already registered.");
 
+        var now = DateTime.UtcNow;
+        var actor = auditService.CurrentActor;
         var user = new AppUser
         {
             Id = Guid.NewGuid(),
@@ -105,114 +115,204 @@ public sealed class UserHandlers(
             PhoneNumber = command.PhoneNumber?.Trim(),
             PasswordHash = passwordHasher.HashPassword(command.Password),
             IsActive = command.IsActive,
-            IsSystemUser = false
+            IsSystemUser = false,
+            CreatedAt = now,
+            CreatedBy = actor
         };
+
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO AppUsers
+                (Id, Username, Email, PasswordHash, FullName, JobTitle, PhoneNumber,
+                 IsActive, IsSystemUser, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@Id, @Username, @Email, @PasswordHash, @FullName, @JobTitle, @PhoneNumber,
+                 @IsActive, 0, @CreatedAt, @CreatedBy, 0);
+            """, user, scope.Transaction, cancellationToken: cancellationToken));
 
         var roleIds = command.RoleIds.Distinct().ToList();
         if (roleIds.Count == 0)
         {
-            var defaultRole = await dbContext.Roles.FirstOrDefaultAsync(r => r.IsDefault, cancellationToken);
-            if (defaultRole is not null) roleIds.Add(defaultRole.Id);
+            var defaultRoleId = await scope.Connection.QueryFirstOrDefaultAsync<Guid?>(new CommandDefinition(
+                "SELECT Id FROM AppRoles WHERE IsDeleted = 0 AND IsDefault = 1;",
+                transaction: scope.Transaction, cancellationToken: cancellationToken));
+            if (defaultRoleId.HasValue)
+                roleIds.Add(defaultRoleId.Value);
         }
 
         foreach (var roleId in roleIds)
         {
-            user.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = roleId });
+            await scope.Connection.ExecuteAsync(new CommandDefinition(
+                "INSERT INTO AppUserRoles (UserId, RoleId) VALUES (@UserId, @RoleId);",
+                new { UserId = user.Id, RoleId = roleId }, scope.Transaction, cancellationToken: cancellationToken));
         }
 
-        dbContext.Users.Add(user);
-        await dbContext.SaveChangesAsync(cancellationToken);
-
-        return await HandleAsync(new GetUserByIdQuery(user.Id), cancellationToken);
+        await auditService.WriteCreateAsync(scope.Connection, scope.Transaction, nameof(AppUser), user.Id, user, cancellationToken);
+        var dto = await LoadSingleDtoAsync(scope.Connection, scope.Transaction, user.Id, cancellationToken);
+        await scope.CommitAsync(cancellationToken);
+        return dto;
     }
 
     public async Task<UserListItemDto> HandleAsync(UpdateUserCommand command, CancellationToken cancellationToken = default)
     {
-        var user = await dbContext.Users
-            .Include(u => u.UserRoles)
-            .FirstOrDefaultAsync(u => u.Id == command.Id, cancellationToken)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: cancellationToken);
+
+        var oldUser = await scope.Connection.QueryFirstOrDefaultAsync<AppUser>(new CommandDefinition(
+            "SELECT * FROM AppUsers WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: cancellationToken))
             ?? throw new NotFoundException("User not found.");
 
         var normalizedEmail = command.Email.Trim().ToLowerInvariant();
-        if (await dbContext.Users.IgnoreQueryFilters().AnyAsync(u => u.Id != user.Id && u.Email.ToLower() == normalizedEmail, cancellationToken))
+        var emailConflict = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM AppUsers WHERE Id <> @Id AND LOWER(Email) = @Email;",
+            new { command.Id, Email = normalizedEmail }, scope.Transaction, cancellationToken: cancellationToken));
+        if (emailConflict > 0)
             throw new ConflictException($"Email '{command.Email}' is already used by another account.");
 
-        user.Email = command.Email.Trim();
-        user.FullName = command.FullName.Trim();
-        user.JobTitle = command.JobTitle?.Trim();
-        user.PhoneNumber = command.PhoneNumber?.Trim();
-
-        if (!user.IsSystemUser)
-        {
-            user.IsActive = command.IsActive;
-        }
-
+        var newPasswordHash = oldUser.PasswordHash;
         if (!string.IsNullOrWhiteSpace(command.NewPassword))
         {
             if (command.NewPassword.Length < 6)
                 throw new ValidationException("New password must be at least 6 characters.");
-            user.PasswordHash = passwordHasher.HashPassword(command.NewPassword);
+            newPasswordHash = passwordHasher.HashPassword(command.NewPassword);
         }
 
-        // Sync roles
+        var now = DateTime.UtcNow;
+        var actor = auditService.CurrentActor;
+        var updatedUser = new AppUser
+        {
+            Id = oldUser.Id,
+            Username = oldUser.Username,
+            Email = command.Email.Trim(),
+            FullName = command.FullName.Trim(),
+            JobTitle = command.JobTitle?.Trim(),
+            PhoneNumber = command.PhoneNumber?.Trim(),
+            AvatarUrl = oldUser.AvatarUrl,
+            IsActive = oldUser.IsSystemUser ? oldUser.IsActive : command.IsActive,
+            IsSystemUser = oldUser.IsSystemUser,
+            PasswordHash = newPasswordHash,
+            LastLoginAt = oldUser.LastLoginAt,
+            CreatedAt = oldUser.CreatedAt,
+            CreatedBy = oldUser.CreatedBy,
+            UpdatedAt = now,
+            UpdatedBy = actor
+        };
+
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE AppUsers
+            SET Email = @Email, FullName = @FullName, JobTitle = @JobTitle, PhoneNumber = @PhoneNumber,
+                IsActive = @IsActive, PasswordHash = @PasswordHash, UpdatedAt = @UpdatedAt, UpdatedBy = @UpdatedBy
+            WHERE Id = @Id;
+            """, updatedUser, scope.Transaction, cancellationToken: cancellationToken));
+
         var desiredRoleIds = command.RoleIds.Distinct().ToHashSet();
         if (desiredRoleIds.Count > 0)
         {
-            var toRemove = user.UserRoles.Where(ur => !desiredRoleIds.Contains(ur.RoleId)).ToList();
-            foreach (var r in toRemove) user.UserRoles.Remove(r);
+            await scope.Connection.ExecuteAsync(new CommandDefinition(
+                "DELETE FROM AppUserRoles WHERE UserId = @UserId;",
+                new { UserId = oldUser.Id }, scope.Transaction, cancellationToken: cancellationToken));
 
-            var existingIds = user.UserRoles.Select(ur => ur.RoleId).ToHashSet();
-            foreach (var roleId in desiredRoleIds.Where(id => !existingIds.Contains(id)))
+            foreach (var roleId in desiredRoleIds)
             {
-                user.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = roleId });
+                await scope.Connection.ExecuteAsync(new CommandDefinition(
+                    "INSERT INTO AppUserRoles (UserId, RoleId) VALUES (@UserId, @RoleId);",
+                    new { UserId = oldUser.Id, RoleId = roleId }, scope.Transaction, cancellationToken: cancellationToken));
             }
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return await HandleAsync(new GetUserByIdQuery(user.Id), cancellationToken);
+        await auditService.WriteUpdateAsync(scope.Connection, scope.Transaction, nameof(AppUser), oldUser.Id, oldUser, updatedUser, cancellationToken);
+        var dto = await LoadSingleDtoAsync(scope.Connection, scope.Transaction, oldUser.Id, cancellationToken);
+        await scope.CommitAsync(cancellationToken);
+        return dto;
     }
 
     public async Task<UserListItemDto> HandleAsync(ToggleUserStatusCommand command, CancellationToken cancellationToken = default)
     {
-        var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == command.Id, cancellationToken)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: cancellationToken);
+
+        var oldUser = await scope.Connection.QueryFirstOrDefaultAsync<AppUser>(new CommandDefinition(
+            "SELECT * FROM AppUsers WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: cancellationToken))
             ?? throw new NotFoundException("User not found.");
 
-        if (user.IsSystemUser && !command.IsActive)
+        if (oldUser.IsSystemUser && !command.IsActive)
             throw new ForbiddenException("System SuperAdmin account cannot be deactivated.");
 
-        user.IsActive = command.IsActive;
-        await dbContext.SaveChangesAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        var actor = auditService.CurrentActor;
+        await scope.Connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE AppUsers SET IsActive = @IsActive, UpdatedAt = @Now, UpdatedBy = @Actor WHERE Id = @Id;",
+            new { command.IsActive, Now = now, Actor = actor, command.Id }, scope.Transaction, cancellationToken: cancellationToken));
 
-        return await HandleAsync(new GetUserByIdQuery(user.Id), cancellationToken);
+        var newUser = await scope.Connection.QueryFirstAsync<AppUser>(new CommandDefinition(
+            "SELECT * FROM AppUsers WHERE Id = @Id;", new { command.Id }, scope.Transaction, cancellationToken: cancellationToken));
+
+        await auditService.WriteUpdateAsync(scope.Connection, scope.Transaction, nameof(AppUser), oldUser.Id, oldUser, newUser, cancellationToken);
+        var dto = await LoadSingleDtoAsync(scope.Connection, scope.Transaction, oldUser.Id, cancellationToken);
+        await scope.CommitAsync(cancellationToken);
+        return dto;
     }
 
     public async Task<bool> HandleAsync(DeleteUserCommand command, CancellationToken cancellationToken = default)
     {
-        var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == command.Id, cancellationToken)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: cancellationToken);
+
+        var user = await scope.Connection.QueryFirstOrDefaultAsync<AppUser>(new CommandDefinition(
+            "SELECT * FROM AppUsers WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: cancellationToken))
             ?? throw new NotFoundException("User not found.");
 
         if (user.IsSystemUser)
             throw new ForbiddenException("System SuperAdmin account cannot be deleted.");
 
-        dbContext.Users.Remove(user); // Interceptor converts to Soft Delete + AuditLog
-        await dbContext.SaveChangesAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        var actor = auditService.CurrentActor;
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE AppUsers
+            SET IsDeleted = 1, DeletedAt = @Now, DeletedBy = @Actor
+            WHERE Id = @Id;
+            """,
+            new { Now = now, Actor = actor, command.Id }, scope.Transaction, cancellationToken: cancellationToken));
+
+        await auditService.WriteSoftDeleteAsync(scope.Connection, scope.Transaction, nameof(AppUser), user.Id, user, cancellationToken);
+        await scope.CommitAsync(cancellationToken);
         return true;
     }
 
-    private static UserListItemDto MapToDto(AppUser user) => new(
-        user.Id,
-        user.Username,
-        user.Email,
-        user.FullName,
-        user.JobTitle,
-        user.PhoneNumber,
-        user.AvatarUrl,
-        user.IsActive,
-        user.IsSystemUser,
-        user.LastLoginAt,
-        user.CreatedAt,
-        user.UserRoles
-            .Where(ur => ur.Role is not null && !ur.Role.IsDeleted)
-            .Select(ur => new UserRoleBadgeDto(ur.Role.Id, ur.Role.Code, ur.Role.Name, ur.Role.AccentColor))
-            .ToList());
+    private static async Task<UserListItemDto> LoadSingleDtoAsync(IDbConnection conn, IDbTransaction? tx, Guid id, CancellationToken ct)
+    {
+        var user = await conn.QueryFirstOrDefaultAsync<AppUser>(new CommandDefinition(
+            "SELECT * FROM AppUsers WHERE Id = @Id AND IsDeleted = 0;",
+            new { Id = id }, tx, cancellationToken: ct))
+            ?? throw new NotFoundException("User not found.");
+
+        var rolesByUser = await LoadRolesByUserAsync(conn, tx, [id], ct);
+        return MapToDto(user, rolesByUser.GetValueOrDefault(id) ?? []);
+    }
+
+    private static async Task<Dictionary<Guid, List<UserRoleBadgeDto>>> LoadRolesByUserAsync(
+        IDbConnection conn, IDbTransaction? tx, IEnumerable<Guid> userIds, CancellationToken ct)
+    {
+        var ids = userIds.Distinct().ToArray();
+        if (ids.Length == 0)
+            return new Dictionary<Guid, List<UserRoleBadgeDto>>();
+
+        var rows = await conn.QueryAsync<(Guid UserId, Guid RoleId, string Code, string Name, string AccentColor)>(
+            new CommandDefinition("""
+                SELECT ur.UserId, r.Id AS RoleId, r.Code, r.Name, r.AccentColor
+                FROM AppUserRoles ur
+                INNER JOIN AppRoles r ON r.Id = ur.RoleId
+                WHERE ur.UserId IN @Ids AND r.IsDeleted = 0
+                ORDER BY r.IsSystemRole DESC, r.Name ASC;
+                """,
+                new { Ids = ids }, tx, cancellationToken: ct));
+
+        return rows
+            .GroupBy(x => x.UserId)
+            .ToDictionary(g => g.Key, g => g.Select(x => new UserRoleBadgeDto(x.RoleId, x.Code, x.Name, x.AccentColor)).ToList());
+    }
+
+    private static UserListItemDto MapToDto(AppUser user, List<UserRoleBadgeDto> roles) => new(
+        user.Id, user.Username, user.Email, user.FullName, user.JobTitle,
+        user.PhoneNumber, user.AvatarUrl, user.IsActive, user.IsSystemUser,
+        user.LastLoginAt, user.CreatedAt, roles);
 }

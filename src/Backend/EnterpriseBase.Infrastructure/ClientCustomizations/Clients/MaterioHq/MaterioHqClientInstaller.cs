@@ -32,8 +32,8 @@ public sealed class MaterioHqDashboardEnricher : IClientDashboardEnricher
     public IReadOnlyList<string> GetClientHighlights(ClientConfigurationOptions config) =>
     [
         $"Dedicated Client Extension loaded: MaterioHQ.DashboardEnricher",
-        $"Primary Engine: {config.Database.Provider} with automated EF Core migrations",
+        $"Primary Engine: {config.Database.Provider} (Dapper Raw SQL + automated SQL migrations)",
         "Granular RBAC Permission Matrix & Dynamic Sidebar Menu synchronization enabled",
-        "Audit Trail Interceptor recording entity Before/After JSON diffs"
+        "Explicit Dapper Audit Trail recording entity Before/After JSON diffs"
     ];
 }

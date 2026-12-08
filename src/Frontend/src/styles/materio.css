@@ -78,6 +78,10 @@ body,
   box-shadow: var(--materio-card-shadow) !important;
 }
 
+.materio-footer {
+  border-top: 1px solid rgba(var(--v-border-color), 0.12);
+}
+
 .materio-customizer-fab {
   position: fixed !important;
   right: 0;

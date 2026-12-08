@@ -1,15 +1,18 @@
+using System.Data;
+using Dapper;
 using EnterpriseBase.Application.Common.CQRS;
 using EnterpriseBase.Application.Common.Interfaces;
 using EnterpriseBase.Application.Features.Roles;
 using EnterpriseBase.Domain.Entities;
 using EnterpriseBase.Domain.Exceptions;
-using EnterpriseBase.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using EnterpriseBase.Infrastructure.Persistence.Dapper;
 
 namespace EnterpriseBase.Infrastructure.Handlers;
 
 public sealed class RoleHandlers(
-    AppDbContext dbContext,
+    ISqlConnectionFactory connectionFactory,
+    IDapperUnitOfWork unitOfWork,
+    IDapperAuditService auditService,
     IClientContext clientContext) :
     IQueryHandler<GetRolesQuery, IReadOnlyList<RoleSummaryDto>>,
     IQueryHandler<GetRoleDetailQuery, RoleDetailDto>,
@@ -21,78 +24,77 @@ public sealed class RoleHandlers(
 {
     public async Task<IReadOnlyList<RoleSummaryDto>> HandleAsync(GetRolesQuery query, CancellationToken cancellationToken = default)
     {
-        var rolesQuery = dbContext.Roles
-            .AsNoTracking()
-            .Include(r => r.UserRoles).ThenInclude(ur => ur.User)
-            .Include(r => r.RolePermissions)
-            .Include(r => r.RoleMenus)
-            .AsQueryable();
+        await using var lease = await connectionFactory.OpenConnectionAsync(cancellationToken);
 
+        var where = "r.IsDeleted = 0";
+        var param = new DynamicParameters();
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var term = query.Search.Trim().ToLowerInvariant();
-            rolesQuery = rolesQuery.Where(r =>
-                r.Name.ToLower().Contains(term) ||
-                r.Code.ToLower().Contains(term) ||
-                (r.Description != null && r.Description.ToLower().Contains(term)));
+            where += " AND (LOWER(r.Name) LIKE @Term OR LOWER(r.Code) LIKE @Term OR LOWER(COALESCE(r.Description, '')) LIKE @Term)";
+            param.Add("Term", $"%{query.Search.Trim().ToLowerInvariant()}%");
         }
 
-        var roles = await rolesQuery
-            .OrderByDescending(r => r.IsSystemRole)
-            .ThenBy(r => r.Name)
-            .ToListAsync(cancellationToken);
+        var roles = (await lease.Connection.QueryAsync<AppRole>(new CommandDefinition(
+            $"SELECT r.* FROM AppRoles r WHERE {where} ORDER BY r.IsSystemRole DESC, r.Name ASC;",
+            param, cancellationToken: cancellationToken))).ToList();
 
-        return roles.Select(r => new RoleSummaryDto(
-            r.Id,
-            r.Code,
-            r.Name,
-            r.Description,
-            r.AccentColor,
-            r.IsSystemRole,
-            r.IsDefault,
-            r.UserRoles.Count(ur => ur.User is not null && !ur.User.IsDeleted),
-            r.RolePermissions.Count,
-            r.RoleMenus.Count,
-            r.UserRoles
-                .Where(ur => ur.User is not null && !ur.User.IsDeleted)
-                .Select(ur => ur.User.FullName)
-                .Take(4)
-                .ToList()
-        )).ToList();
+        if (roles.Count == 0)
+            return [];
+
+        var roleIds = roles.Select(r => r.Id).ToArray();
+
+        var permCounts = (await lease.Connection.QueryAsync<(Guid RoleId, int Cnt)>(new CommandDefinition(
+            "SELECT RoleId, COUNT(1) AS Cnt FROM AppRolePermissions WHERE RoleId IN @Ids GROUP BY RoleId;",
+            new { Ids = roleIds }, cancellationToken: cancellationToken)))
+            .ToDictionary(x => x.RoleId, x => x.Cnt);
+
+        var menuCounts = (await lease.Connection.QueryAsync<(Guid RoleId, int Cnt)>(new CommandDefinition(
+            "SELECT RoleId, COUNT(1) AS Cnt FROM AppRoleMenus WHERE RoleId IN @Ids GROUP BY RoleId;",
+            new { Ids = roleIds }, cancellationToken: cancellationToken)))
+            .ToDictionary(x => x.RoleId, x => x.Cnt);
+
+        var userLinks = (await lease.Connection.QueryAsync<(Guid RoleId, string FullName)>(new CommandDefinition("""
+            SELECT ur.RoleId, u.FullName
+            FROM AppUserRoles ur
+            INNER JOIN AppUsers u ON u.Id = ur.UserId
+            WHERE ur.RoleId IN @Ids AND u.IsDeleted = 0;
+            """,
+            new { Ids = roleIds }, cancellationToken: cancellationToken)))
+            .GroupBy(x => x.RoleId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.FullName).ToList());
+
+        return roles.Select(r =>
+        {
+            var members = userLinks.GetValueOrDefault(r.Id) ?? [];
+            return new RoleSummaryDto(
+                r.Id, r.Code, r.Name, r.Description, r.AccentColor, r.IsSystemRole, r.IsDefault,
+                members.Count,
+                permCounts.GetValueOrDefault(r.Id),
+                menuCounts.GetValueOrDefault(r.Id),
+                members.Take(4).ToList());
+        }).ToList();
     }
 
     public async Task<RoleDetailDto> HandleAsync(GetRoleDetailQuery query, CancellationToken cancellationToken = default)
     {
-        var role = await dbContext.Roles
-            .AsNoTracking()
-            .Include(r => r.RolePermissions)
-            .Include(r => r.RoleMenus)
-            .FirstOrDefaultAsync(r => r.Id == query.Id, cancellationToken)
-            ?? throw new NotFoundException("Role not found.");
-
-        return MapDetail(role);
+        await using var lease = await connectionFactory.OpenConnectionAsync(cancellationToken);
+        return await LoadDetailAsync(lease.Connection, null, query.Id, cancellationToken);
     }
 
     public async Task<IReadOnlyList<PermissionGroupDto>> HandleAsync(GetPermissionCatalogQuery query, CancellationToken cancellationToken = default)
     {
-        var perms = await dbContext.Permissions
-            .AsNoTracking()
-            .OrderBy(p => p.Group)
-            .ThenBy(p => p.Code)
-            .ToListAsync(cancellationToken);
+        await using var lease = await connectionFactory.OpenConnectionAsync(cancellationToken);
+        var perms = (await lease.Connection.QueryAsync<AppPermission>(new CommandDefinition(
+            "SELECT * FROM AppPermissions ORDER BY [Group] ASC, Code ASC;",
+            cancellationToken: cancellationToken))).ToList();
 
         return perms
             .GroupBy(p => p.Group)
             .Select(g => new PermissionGroupDto(
                 g.Key,
                 g.Select(p => new PermissionItemDto(
-                    p.Id,
-                    p.Code,
-                    p.Group,
-                    p.Name,
-                    p.Description,
-                    p.RequiredModule,
-                    clientContext.IsModuleEnabled(p.RequiredModule))).ToList()))
+                    p.Id, p.Code, p.Group, p.Name, p.Description,
+                    p.RequiredModule, clientContext.IsModuleEnabled(p.RequiredModule))).ToList()))
             .ToList();
     }
 
@@ -102,9 +104,17 @@ public sealed class RoleHandlers(
             throw new ValidationException("Role Code and Name are required.");
 
         var normalizedCode = command.Code.Trim().ToUpperInvariant().Replace(' ', '_');
-        if (await dbContext.Roles.IgnoreQueryFilters().AnyAsync(r => r.Code.ToUpper() == normalizedCode, cancellationToken))
+
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: cancellationToken);
+
+        var dup = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM AppRoles WHERE UPPER(Code) = @Code;",
+            new { Code = normalizedCode }, scope.Transaction, cancellationToken: cancellationToken));
+        if (dup > 0)
             throw new ConflictException($"Role code '{normalizedCode}' already exists.");
 
+        var now = DateTime.UtcNow;
+        var actor = auditService.CurrentActor;
         var role = new AppRole
         {
             Id = Guid.NewGuid(),
@@ -113,101 +123,177 @@ public sealed class RoleHandlers(
             Description = command.Description?.Trim(),
             AccentColor = string.IsNullOrWhiteSpace(command.AccentColor) ? "#8C57FF" : command.AccentColor.Trim(),
             IsDefault = command.IsDefault,
-            IsSystemRole = false
+            IsSystemRole = false,
+            CreatedAt = now,
+            CreatedBy = actor
         };
 
-        foreach (var permId in command.PermissionIds.Distinct())
-            role.RolePermissions.Add(new RolePermission { RoleId = role.Id, PermissionId = permId });
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO AppRoles
+                (Id, Code, Name, Description, AccentColor, IsSystemRole, IsDefault, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@Id, @Code, @Name, @Description, @AccentColor, 0, @IsDefault, @CreatedAt, @CreatedBy, 0);
+            """, role, scope.Transaction, cancellationToken: cancellationToken));
 
-        foreach (var menuId in command.MenuIds.Distinct())
-            role.RoleMenus.Add(new RoleMenu { RoleId = role.Id, MenuId = menuId });
+        var permIds = command.PermissionIds.Distinct().ToList();
+        var menuIds = command.MenuIds.Distinct().ToList();
 
-        dbContext.Roles.Add(role);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        foreach (var pid in permIds)
+            await scope.Connection.ExecuteAsync(new CommandDefinition(
+                "INSERT INTO AppRolePermissions (RoleId, PermissionId) VALUES (@RoleId, @PermId);",
+                new { RoleId = role.Id, PermId = pid }, scope.Transaction, cancellationToken: cancellationToken));
 
-        return MapDetail(role);
+        foreach (var mid in menuIds)
+            await scope.Connection.ExecuteAsync(new CommandDefinition(
+                "INSERT INTO AppRoleMenus (RoleId, MenuId) VALUES (@RoleId, @MenuId);",
+                new { RoleId = role.Id, MenuId = mid }, scope.Transaction, cancellationToken: cancellationToken));
+
+        await auditService.WriteCreateAsync(scope.Connection, scope.Transaction, nameof(AppRole), role.Id, role, cancellationToken);
+        await scope.CommitAsync(cancellationToken);
+
+        return new RoleDetailDto(
+            role.Id, role.Code, role.Name, role.Description, role.AccentColor,
+            role.IsSystemRole, role.IsDefault, permIds, menuIds);
     }
 
     public async Task<RoleDetailDto> HandleAsync(UpdateRoleCommand command, CancellationToken cancellationToken = default)
     {
-        var role = await dbContext.Roles
-            .Include(r => r.RolePermissions)
-            .Include(r => r.RoleMenus)
-            .FirstOrDefaultAsync(r => r.Id == command.Id, cancellationToken)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: cancellationToken);
+
+        var oldRole = await scope.Connection.QueryFirstOrDefaultAsync<AppRole>(new CommandDefinition(
+            "SELECT * FROM AppRoles WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: cancellationToken))
             ?? throw new NotFoundException("Role not found.");
 
-        role.Name = command.Name.Trim();
-        role.Description = command.Description?.Trim();
-        role.AccentColor = string.IsNullOrWhiteSpace(command.AccentColor) ? role.AccentColor : command.AccentColor.Trim();
-        role.IsDefault = command.IsDefault;
+        var now = DateTime.UtcNow;
+        var actor = auditService.CurrentActor;
+        var newRole = new AppRole
+        {
+            Id = oldRole.Id,
+            Code = oldRole.Code,
+            Name = command.Name.Trim(),
+            Description = command.Description?.Trim(),
+            AccentColor = string.IsNullOrWhiteSpace(command.AccentColor) ? oldRole.AccentColor : command.AccentColor.Trim(),
+            IsDefault = command.IsDefault,
+            IsSystemRole = oldRole.IsSystemRole,
+            CreatedAt = oldRole.CreatedAt,
+            CreatedBy = oldRole.CreatedBy,
+            UpdatedAt = now,
+            UpdatedBy = actor
+        };
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return MapDetail(role);
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE AppRoles
+            SET Name = @Name, Description = @Description, AccentColor = @AccentColor,
+                IsDefault = @IsDefault, UpdatedAt = @UpdatedAt, UpdatedBy = @UpdatedBy
+            WHERE Id = @Id;
+            """, newRole, scope.Transaction, cancellationToken: cancellationToken));
+
+        await auditService.WriteUpdateAsync(scope.Connection, scope.Transaction, nameof(AppRole), oldRole.Id, oldRole, newRole, cancellationToken);
+        var detail = await LoadDetailAsync(scope.Connection, scope.Transaction, oldRole.Id, cancellationToken);
+        await scope.CommitAsync(cancellationToken);
+        return detail;
     }
 
     public async Task<RoleDetailDto> HandleAsync(UpdateRoleAccessCommand command, CancellationToken cancellationToken = default)
     {
-        var role = await dbContext.Roles
-            .Include(r => r.RolePermissions)
-            .Include(r => r.RoleMenus)
-            .FirstOrDefaultAsync(r => r.Id == command.RoleId, cancellationToken)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: cancellationToken);
+
+        var role = await scope.Connection.QueryFirstOrDefaultAsync<AppRole>(new CommandDefinition(
+            "SELECT * FROM AppRoles WHERE Id = @RoleId AND IsDeleted = 0;",
+            new { command.RoleId }, scope.Transaction, cancellationToken: cancellationToken))
             ?? throw new NotFoundException("Role not found.");
 
         if (role.Code.Equals("SUPER_ADMIN", StringComparison.OrdinalIgnoreCase))
             throw new ForbiddenException("Super Administrator role always retains full platform permissions.");
 
-        // Sync Permissions
-        var desiredPermIds = command.PermissionIds.Distinct().ToHashSet();
-        var permsToRemove = role.RolePermissions.Where(rp => !desiredPermIds.Contains(rp.PermissionId)).ToList();
-        foreach (var rp in permsToRemove) role.RolePermissions.Remove(rp);
+        var oldPerms = (await scope.Connection.QueryAsync<Guid>(new CommandDefinition(
+            "SELECT PermissionId FROM AppRolePermissions WHERE RoleId = @RoleId;",
+            new { roleId = role.Id }, scope.Transaction, cancellationToken: cancellationToken))).OrderBy(x => x).ToList();
+        var oldMenus = (await scope.Connection.QueryAsync<Guid>(new CommandDefinition(
+            "SELECT MenuId FROM AppRoleMenus WHERE RoleId = @RoleId;",
+            new { roleId = role.Id }, scope.Transaction, cancellationToken: cancellationToken))).OrderBy(x => x).ToList();
 
-        var existingPermIds = role.RolePermissions.Select(rp => rp.PermissionId).ToHashSet();
-        foreach (var permId in desiredPermIds.Where(id => !existingPermIds.Contains(id)))
-        {
-            role.RolePermissions.Add(new RolePermission { RoleId = role.Id, PermissionId = permId });
-        }
+        var newPerms = command.PermissionIds.Distinct().OrderBy(x => x).ToList();
+        var newMenus = command.MenuIds.Distinct().OrderBy(x => x).ToList();
 
-        // Sync Menus
-        var desiredMenuIds = command.MenuIds.Distinct().ToHashSet();
-        var menusToRemove = role.RoleMenus.Where(rm => !desiredMenuIds.Contains(rm.MenuId)).ToList();
-        foreach (var rm in menusToRemove) role.RoleMenus.Remove(rm);
+        await scope.Connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM AppRolePermissions WHERE RoleId = @RoleId;",
+            new { RoleId = role.Id }, scope.Transaction, cancellationToken: cancellationToken));
+        await scope.Connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM AppRoleMenus WHERE RoleId = @RoleId;",
+            new { RoleId = role.Id }, scope.Transaction, cancellationToken: cancellationToken));
 
-        var existingMenuIds = role.RoleMenus.Select(rm => rm.MenuId).ToHashSet();
-        foreach (var menuId in desiredMenuIds.Where(id => !existingMenuIds.Contains(id)))
-        {
-            role.RoleMenus.Add(new RoleMenu { RoleId = role.Id, MenuId = menuId });
-        }
+        foreach (var pid in newPerms)
+            await scope.Connection.ExecuteAsync(new CommandDefinition(
+                "INSERT INTO AppRolePermissions (RoleId, PermissionId) VALUES (@RoleId, @PermId);",
+                new { RoleId = role.Id, PermId = pid }, scope.Transaction, cancellationToken: cancellationToken));
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return MapDetail(role);
+        foreach (var mid in newMenus)
+            await scope.Connection.ExecuteAsync(new CommandDefinition(
+                "INSERT INTO AppRoleMenus (RoleId, MenuId) VALUES (@RoleId, @MenuId);",
+                new { RoleId = role.Id, MenuId = mid }, scope.Transaction, cancellationToken: cancellationToken));
+
+        await auditService.WriteUpdateAsync(scope.Connection, scope.Transaction, nameof(AppRole), role.Id,
+            new { PermissionIds = string.Join(",", oldPerms), MenuIds = string.Join(",", oldMenus) },
+            new { PermissionIds = string.Join(",", newPerms), MenuIds = string.Join(",", newMenus) },
+            cancellationToken);
+
+        var detail = await LoadDetailAsync(scope.Connection, scope.Transaction, role.Id, cancellationToken);
+        await scope.CommitAsync(cancellationToken);
+        return detail;
     }
 
     public async Task<bool> HandleAsync(DeleteRoleCommand command, CancellationToken cancellationToken = default)
     {
-        var role = await dbContext.Roles
-            .Include(r => r.UserRoles)
-            .FirstOrDefaultAsync(r => r.Id == command.Id, cancellationToken)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: cancellationToken);
+
+        var role = await scope.Connection.QueryFirstOrDefaultAsync<AppRole>(new CommandDefinition(
+            "SELECT * FROM AppRoles WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: cancellationToken))
             ?? throw new NotFoundException("Role not found.");
 
         if (role.IsSystemRole)
             throw new ForbiddenException("System roles cannot be deleted.");
 
-        if (role.UserRoles.Count > 0)
+        var assignedUsers = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT COUNT(1)
+            FROM AppUserRoles ur
+            INNER JOIN AppUsers u ON u.Id = ur.UserId
+            WHERE ur.RoleId = @RoleId AND u.IsDeleted = 0;
+            """,
+            new { RoleId = role.Id }, scope.Transaction, cancellationToken: cancellationToken));
+
+        if (assignedUsers > 0)
             throw new ConflictException("Cannot delete a role that is still assigned to users. Reassign those users first.");
 
-        dbContext.Roles.Remove(role);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await scope.Connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE AppRoles SET IsDeleted = 1, DeletedAt = @Now, DeletedBy = @Actor WHERE Id = @Id;",
+            new { Now = DateTime.UtcNow, Actor = auditService.CurrentActor, command.Id },
+            scope.Transaction, cancellationToken: cancellationToken));
+
+        await auditService.WriteSoftDeleteAsync(scope.Connection, scope.Transaction, nameof(AppRole), role.Id, role, cancellationToken);
+        await scope.CommitAsync(cancellationToken);
         return true;
     }
 
-    private static RoleDetailDto MapDetail(AppRole role) => new(
-        role.Id,
-        role.Code,
-        role.Name,
-        role.Description,
-        role.AccentColor,
-        role.IsSystemRole,
-        role.IsDefault,
-        role.RolePermissions.Select(rp => rp.PermissionId).ToList(),
-        role.RoleMenus.Select(rm => rm.MenuId).ToList());
+    private static async Task<RoleDetailDto> LoadDetailAsync(IDbConnection conn, IDbTransaction? tx, Guid id, CancellationToken ct)
+    {
+        var role = await conn.QueryFirstOrDefaultAsync<AppRole>(new CommandDefinition(
+            "SELECT * FROM AppRoles WHERE Id = @Id AND IsDeleted = 0;",
+            new { Id = id }, tx, cancellationToken: ct))
+            ?? throw new NotFoundException("Role not found.");
+
+        var permIds = (await conn.QueryAsync<Guid>(new CommandDefinition(
+            "SELECT PermissionId FROM AppRolePermissions WHERE RoleId = @Id;",
+            new { Id = id }, tx, cancellationToken: ct))).ToList();
+
+        var menuIds = (await conn.QueryAsync<Guid>(new CommandDefinition(
+            "SELECT MenuId FROM AppRoleMenus WHERE RoleId = @Id;",
+            new { Id = id }, tx, cancellationToken: ct))).ToList();
+
+        return new RoleDetailDto(
+            role.Id, role.Code, role.Name, role.Description, role.AccentColor,
+            role.IsSystemRole, role.IsDefault, permIds, menuIds);
+    }
 }

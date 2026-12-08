@@ -1,3 +1,4 @@
+using Dapper;
 using EnterpriseBase.Application.Common.Interfaces;
 using EnterpriseBase.Application.Common.Settings;
 using EnterpriseBase.Application.Features.Approvals;
@@ -6,10 +7,9 @@ using EnterpriseBase.Domain.Entities;
 using EnterpriseBase.Domain.Exceptions;
 using EnterpriseBase.Infrastructure.Handlers;
 using EnterpriseBase.Infrastructure.Persistence;
-using EnterpriseBase.Infrastructure.Persistence.Interceptors;
+using EnterpriseBase.Infrastructure.Persistence.Dapper;
 using EnterpriseBase.Infrastructure.Services;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -17,7 +17,7 @@ namespace EnterpriseBase.UnitTests;
 
 public sealed class ApprovalWorkflowTests
 {
-    private static async Task<(SqliteConnection Conn, AppDbContext Db, MutableCurrentUser User, ApprovalHandlers Handlers)> CreateHarnessAsync()
+    private static async Task<(SqliteConnection Conn, MutableCurrentUser User, ApprovalHandlers Handlers)> CreateHarnessAsync()
     {
         var conn = new SqliteConnection("Data Source=:memory:");
         await conn.OpenAsync();
@@ -53,35 +53,32 @@ public sealed class ApprovalWorkflowTests
             }
         };
 
+        var factory = new SqlConnectionFactory(conn);
+        var uow = new DapperUnitOfWork(factory);
+        var migrationRunner = new DatabaseMigrationRunner(factory, NullLogger<DatabaseMigrationRunner>.Instance);
         var currentUser = new MutableCurrentUser();
         var clientContext = new ClientContext(Options.Create(clientConfig));
-        var interceptor = new AuditableEntityInterceptor(currentUser, clientContext);
+        var auditService = new DapperAuditService(currentUser, clientContext);
 
-        var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlite(conn)
-            .AddInterceptors(interceptor)
-            .Options;
-
-        var db = new AppDbContext(options);
-        var initializer = new DatabaseInitializer(db, Options.Create(clientConfig), new BcryptPasswordHasher(), NullLogger<DatabaseInitializer>.Instance);
+        var initializer = new DatabaseInitializer(
+            uow, migrationRunner, Options.Create(clientConfig), new BcryptPasswordHasher(), NullLogger<DatabaseInitializer>.Instance);
         await initializer.InitializeAsync();
 
-        var workflow = new ApprovalWorkflowService(db, currentUser);
-        var handlers = new ApprovalHandlers(db, workflow);
+        var workflow = new ApprovalWorkflowService(currentUser);
+        var handlers = new ApprovalHandlers(factory, uow, auditService, workflow);
 
-        return (conn, db, currentUser, handlers);
+        return (conn, currentUser, handlers);
     }
 
     [Fact]
     public async Task MultiLevelApproval_Draft_Pending_Approved_And_Void_Lifecycle_ShouldEnforceAllRules()
     {
-        var (conn, db, currentUser, handlers) = await CreateHarnessAsync();
+        var (conn, currentUser, handlers) = await CreateHarnessAsync();
         await using var _ = conn;
-        await using var __ = db;
 
-        var staff = await db.Users.FirstAsync(u => u.Username == "budi.staff");
-        var admin = await db.Users.FirstAsync(u => u.Username == "ops.admin");
-        var superAdmin = await db.Users.FirstAsync(u => u.Username == "superadmin");
+        var staff = await conn.QueryFirstAsync<AppUser>("SELECT * FROM AppUsers WHERE Username = 'budi.staff';");
+        var admin = await conn.QueryFirstAsync<AppUser>("SELECT * FROM AppUsers WHERE Username = 'ops.admin';");
+        var superAdmin = await conn.QueryFirstAsync<AppUser>("SELECT * FROM AppUsers WHERE Username = 'superadmin';");
 
         // 1. Staff creates Draft
         currentUser.SwitchTo(staff);
@@ -143,12 +140,11 @@ public sealed class ApprovalWorkflowTests
     [Fact]
     public async Task Reject_ShouldRequireRemarks_AndLockDocumentAsFinal()
     {
-        var (conn, db, currentUser, handlers) = await CreateHarnessAsync();
+        var (conn, currentUser, handlers) = await CreateHarnessAsync();
         await using var _ = conn;
-        await using var __ = db;
 
-        var staff = await db.Users.FirstAsync(u => u.Username == "budi.staff");
-        var admin = await db.Users.FirstAsync(u => u.Username == "ops.admin");
+        var staff = await conn.QueryFirstAsync<AppUser>("SELECT * FROM AppUsers WHERE Username = 'budi.staff';");
+        var admin = await conn.QueryFirstAsync<AppUser>("SELECT * FROM AppUsers WHERE Username = 'ops.admin';");
 
         currentUser.SwitchTo(staff);
         var submitted = await handlers.HandleAsync(new CreatePurchaseRequestCommand(
@@ -175,17 +171,17 @@ public sealed class ApprovalWorkflowTests
     [Fact]
     public async Task DisablingMenuApprovalRule_ShouldAutoApproveOnSubmit()
     {
-        var (conn, db, currentUser, handlers) = await CreateHarnessAsync();
+        var (conn, currentUser, handlers) = await CreateHarnessAsync();
         await using var _ = conn;
-        await using var __ = db;
 
-        var superAdmin = await db.Users.FirstAsync(u => u.Username == "superadmin");
-        var staff = await db.Users.FirstAsync(u => u.Username == "budi.staff");
-        var prMenu = await db.Menus.FirstAsync(m => m.Code == ApprovalHandlers.PurchaseRequestMenuCode);
+        var superAdmin = await conn.QueryFirstAsync<AppUser>("SELECT * FROM AppUsers WHERE Username = 'superadmin';");
+        var staff = await conn.QueryFirstAsync<AppUser>("SELECT * FROM AppUsers WHERE Username = 'budi.staff';");
+        var prMenuId = await conn.QueryFirstAsync<Guid>(
+            "SELECT Id FROM AppMenus WHERE Code = @Code;", new { Code = ApprovalHandlers.PurchaseRequestMenuCode });
 
         // Disable approval rule on PURCHASE_REQUESTS menu
         currentUser.SwitchTo(superAdmin);
-        var updatedRule = await handlers.HandleAsync(new SaveMenuApprovalRuleCommand(prMenu.Id, false, []));
+        var updatedRule = await handlers.HandleAsync(new SaveMenuApprovalRuleCommand(prMenuId, false, []));
         Assert.False(updatedRule.RequiresApproval);
 
         // Staff submits new PR -> immediately Approved!

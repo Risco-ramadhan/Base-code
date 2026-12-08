@@ -1,7 +1,11 @@
+using Dapper;
 using EnterpriseBase.Application.Common.Interfaces;
 using EnterpriseBase.Application.Common.Settings;
+using EnterpriseBase.Application.Features.AuditLogs;
 using EnterpriseBase.Application.Features.Auth;
+using EnterpriseBase.Application.Features.Menus;
 using EnterpriseBase.Application.Features.Roles;
+using EnterpriseBase.Application.Features.SystemInfo;
 using EnterpriseBase.Application.Features.Users;
 using EnterpriseBase.Domain.Constants;
 using EnterpriseBase.Infrastructure;
@@ -9,10 +13,9 @@ using EnterpriseBase.Infrastructure.ClientCustomizations;
 using EnterpriseBase.Infrastructure.ClientCustomizations.Clients.MaterioHq;
 using EnterpriseBase.Infrastructure.Handlers;
 using EnterpriseBase.Infrastructure.Persistence;
-using EnterpriseBase.Infrastructure.Persistence.Interceptors;
+using EnterpriseBase.Infrastructure.Persistence.Dapper;
 using EnterpriseBase.Infrastructure.Services;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -65,6 +68,9 @@ public sealed class EnterpriseBaseTests
         validSqlServer.Database.ConnectionString = "Server=localhost;Database=TestDb;Trusted_Connection=True;";
         Assert.True(validator.Validate(null, validSqlServer).Succeeded);
 
+        var validSqlite = CreateSampleClientConfig();
+        Assert.True(validator.Validate(null, validSqlite).Succeeded);
+
         var invalidProvider = CreateSampleClientConfig();
         invalidProvider.Database.Provider = "Oracle";
         var failed = validator.Validate(null, invalidProvider);
@@ -95,32 +101,31 @@ public sealed class EnterpriseBaseTests
     }
 
     [Fact]
-    public async Task DatabaseInitializer_AuthLogin_And_AuditInterceptor_ShouldWorkEndToEnd()
+    public async Task DapperInitializer_AuthLogin_AuditTrail_And_CrudHandlers_ShouldWorkEndToEnd()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
 
+        var factory = new SqlConnectionFactory(connection);
+        var uow = new DapperUnitOfWork(factory);
+        var migrationRunner = new DatabaseMigrationRunner(factory, NullLogger<DatabaseMigrationRunner>.Instance);
+
         var clientConfig = CreateSampleClientConfig("MATERIO-HQ", auditEnabled: true, menuEnabled: false);
         var clientContext = new ClientContext(Options.Create(clientConfig));
         var currentUser = new FakeCurrentUserService();
-        var interceptor = new AuditableEntityInterceptor(currentUser, clientContext);
-
-        var dbOptions = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlite(connection)
-            .AddInterceptors(interceptor)
-            .Options;
-
-        await using var db = new AppDbContext(dbOptions);
+        var auditService = new DapperAuditService(currentUser, clientContext);
         var hasher = new BcryptPasswordHasher();
-        var initializer = new DatabaseInitializer(db, Options.Create(clientConfig), hasher, NullLogger<DatabaseInitializer>.Instance);
+
+        var initializer = new DatabaseInitializer(
+            uow, migrationRunner, Options.Create(clientConfig), hasher, NullLogger<DatabaseInitializer>.Instance);
 
         await initializer.InitializeAsync();
         // Run twice to confirm idempotency
         await initializer.InitializeAsync();
 
-        Assert.Equal(Permissions.All.Count, await db.Permissions.CountAsync());
-        Assert.Equal(3, await db.Roles.CountAsync());
-        Assert.Equal(3, await db.Users.CountAsync());
+        Assert.Equal(Permissions.All.Count, await connection.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM AppPermissions;"));
+        Assert.Equal(3, await connection.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM AppRoles WHERE IsDeleted = 0;"));
+        Assert.Equal(3, await connection.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM AppUsers WHERE IsDeleted = 0;"));
 
         var jwtSettings = Options.Create(new JwtSettings
         {
@@ -131,7 +136,7 @@ public sealed class EnterpriseBaseTests
             RefreshTokenExpirationDays = 7
         });
         var tokenService = new JwtTokenService(jwtSettings, clientContext);
-        var authHandlers = new AuthHandlers(db, hasher, tokenService, clientContext);
+        var authHandlers = new AuthHandlers(factory, hasher, tokenService, clientContext);
 
         var authResult = await authHandlers.HandleAsync(new LoginCommand("admin@test.local", "AdminPassword123!"));
         Assert.False(string.IsNullOrWhiteSpace(authResult.AccessToken));
@@ -140,9 +145,9 @@ public sealed class EnterpriseBaseTests
         Assert.DoesNotContain(authResult.User.Permissions, p => p.StartsWith("System.Menus."));
         Assert.DoesNotContain(authResult.User.Menus, m => m.Code == "MENUS");
 
-        // Create a custom role and verify AuditLog records it automatically
+        // Create a custom role and verify DapperAuditService logs it
         currentUser.SetUser(authResult.User.Id, authResult.User.Username);
-        var roleHandlers = new RoleHandlers(db, clientContext);
+        var roleHandlers = new RoleHandlers(factory, uow, auditService, clientContext);
         var createdRole = await roleHandlers.HandleAsync(new CreateRoleCommand(
             "AUDITOR",
             "Internal Auditor",
@@ -153,9 +158,29 @@ public sealed class EnterpriseBaseTests
             []));
 
         Assert.Equal("AUDITOR", createdRole.Code);
-        var auditEntry = await db.AuditLogs.FirstOrDefaultAsync(a => a.EntityName == "AppRole" && a.Action == "CREATE" && a.UserName == "superadmin");
-        Assert.NotNull(auditEntry);
+        var auditEntry = await connection.QueryFirstOrDefaultAsync<(string EntityName, string Action, string UserName, string ClientCode)>(
+            "SELECT EntityName, Action, UserName, ClientCode FROM AuditLogs WHERE EntityName = 'AppRole' AND Action = 'CREATE' AND UserName = 'superadmin';");
+        Assert.Equal("AppRole", auditEntry.EntityName);
         Assert.Equal("MATERIO-HQ", auditEntry.ClientCode);
+
+        // Verify User, Menu, AuditLog & Dashboard handlers via Dapper
+        var userHandlers = new UserHandlers(factory, uow, auditService, hasher);
+        var usersPage = await userHandlers.HandleAsync(new GetUsersQuery(1, 10, "budi", null, true));
+        Assert.Single(usersPage.Items);
+        Assert.Equal("budi.staff", usersPage.Items[0].Username);
+
+        var menuHandlers = new MenuHandlers(factory, uow, auditService, clientContext);
+        var menusTree = await menuHandlers.HandleAsync(new GetAllMenusQuery());
+        Assert.True(menusTree.Count >= 8);
+
+        var auditSystemHandlers = new AuditAndSystemHandlers(
+            factory, clientContext, new DefaultClientDashboardEnricher(), new ActiveClientCustomizations(["MaterioHQ.DashboardEnricher"]));
+        var logs = await auditSystemHandlers.HandleAsync(new GetAuditLogsQuery(1, 10, null, "CREATE", "AppRole"));
+        Assert.Single(logs.Items);
+
+        var stats = await auditSystemHandlers.HandleAsync(new GetDashboardStatsQuery());
+        Assert.Equal(3, stats.TotalUsers);
+        Assert.Equal(4, stats.TotalRoles);
     }
 
     private sealed class FakeCurrentUserService : ICurrentUserService

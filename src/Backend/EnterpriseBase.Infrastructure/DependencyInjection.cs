@@ -12,9 +12,8 @@ using EnterpriseBase.Application.Features.Users;
 using EnterpriseBase.Infrastructure.ClientCustomizations;
 using EnterpriseBase.Infrastructure.Handlers;
 using EnterpriseBase.Infrastructure.Persistence;
-using EnterpriseBase.Infrastructure.Persistence.Interceptors;
+using EnterpriseBase.Infrastructure.Persistence.Dapper;
 using EnterpriseBase.Infrastructure.Services;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,50 +26,19 @@ public static class DependencyInjection
         IConfiguration configuration,
         ClientConfigurationOptions clientConfig)
     {
-        services.AddScoped<AuditableEntityInterceptor>();
         services.AddScoped<IClientContext, ClientContext>();
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddScoped<ITokenService, JwtTokenService>();
         services.AddScoped<IClientDashboardEnricher, DefaultClientDashboardEnricher>();
+
+        // 100% Raw SQL via Dapper + DbUp Migration Infrastructure
+        DapperTypeHandlers.EnsureRegistered();
+        services.AddSingleton<ISqlConnectionFactory, SqlConnectionFactory>();
+        services.AddScoped<IDapperUnitOfWork, DapperUnitOfWork>();
+        services.AddScoped<IDapperAuditService, DapperAuditService>();
+        services.AddSingleton<DatabaseMigrationRunner>();
         services.AddScoped<ApprovalWorkflowService>();
         services.AddScoped<DatabaseInitializer>();
-
-        services.AddDbContext<AppDbContext>((sp, options) =>
-        {
-            var interceptor = sp.GetRequiredService<AuditableEntityInterceptor>();
-            options.AddInterceptors(interceptor);
-
-            var provider = clientConfig.Database.Provider.Trim();
-            var connStr = clientConfig.Database.ConnectionString;
-
-            if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
-            {
-                options.UseSqlServer(connStr, sql =>
-                {
-                    sql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
-                    sql.EnableRetryOnFailure(maxRetryCount: 3);
-                });
-            }
-            else if (provider.Equals("PostgreSql", StringComparison.OrdinalIgnoreCase))
-            {
-                options.UseNpgsql(connStr, npgsql =>
-                {
-                    npgsql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
-                });
-            }
-            else if (provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
-            {
-                EnsureSqliteDirectory(connStr);
-                options.UseSqlite(connStr, sqlite =>
-                {
-                    sqlite.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
-                });
-            }
-            else
-            {
-                throw new InvalidOperationException($"Unsupported database provider '{provider}'. Supported: SqlServer, PostgreSql, Sqlite.");
-            }
-        });
 
         // Register CQRS-lite Handlers
         services.AddScoped<AuthHandlers>();
@@ -126,21 +94,5 @@ public static class DependencyInjection
         services.RegisterClientCustomizations(configuration, clientConfig);
 
         return services;
-    }
-
-    private static void EnsureSqliteDirectory(string connectionString)
-    {
-        var parts = connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries);
-        var dataSource = parts.FirstOrDefault(p => p.TrimStart().StartsWith("Data Source=", StringComparison.OrdinalIgnoreCase));
-        if (dataSource is null) return;
-
-        var path = dataSource.Split('=', 2)[1].Trim();
-        if (path.Equals(":memory:", StringComparison.OrdinalIgnoreCase)) return;
-
-        var directory = Path.GetDirectoryName(path);
-        if (!string.IsNullOrWhiteSpace(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
     }
 }

@@ -1,15 +1,17 @@
+using Dapper;
 using EnterpriseBase.Application.Common.CQRS;
 using EnterpriseBase.Application.Common.Interfaces;
 using EnterpriseBase.Application.Features.Menus;
 using EnterpriseBase.Domain.Entities;
 using EnterpriseBase.Domain.Exceptions;
-using EnterpriseBase.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using EnterpriseBase.Infrastructure.Persistence.Dapper;
 
 namespace EnterpriseBase.Infrastructure.Handlers;
 
 public sealed class MenuHandlers(
-    AppDbContext dbContext,
+    ISqlConnectionFactory connectionFactory,
+    IDapperUnitOfWork unitOfWork,
+    IDapperAuditService auditService,
     IClientContext clientContext) :
     IQueryHandler<GetAllMenusQuery, IReadOnlyList<MenuManageDto>>,
     ICommandHandler<CreateMenuCommand, MenuManageDto>,
@@ -18,14 +20,18 @@ public sealed class MenuHandlers(
 {
     public async Task<IReadOnlyList<MenuManageDto>> HandleAsync(GetAllMenusQuery query, CancellationToken cancellationToken = default)
     {
-        var allMenus = await dbContext.Menus
-            .AsNoTracking()
-            .Include(m => m.ApprovalSteps)
-            .OrderBy(m => m.SortOrder)
-            .ThenBy(m => m.Title)
-            .ToListAsync(cancellationToken);
+        await using var lease = await connectionFactory.OpenConnectionAsync(cancellationToken);
 
-        return BuildTree(allMenus, null);
+        var allMenus = (await lease.Connection.QueryAsync<AppMenu>(new CommandDefinition(
+            "SELECT * FROM AppMenus WHERE IsDeleted = 0 ORDER BY SortOrder ASC, Title ASC;",
+            cancellationToken: cancellationToken))).ToList();
+
+        var stepCounts = (await lease.Connection.QueryAsync<(Guid MenuId, int Cnt)>(new CommandDefinition(
+            "SELECT MenuId, COUNT(1) AS Cnt FROM MenuApprovalSteps GROUP BY MenuId;",
+            cancellationToken: cancellationToken)))
+            .ToDictionary(x => x.MenuId, x => x.Cnt);
+
+        return BuildTree(allMenus, stepCounts, null);
     }
 
     public async Task<MenuManageDto> HandleAsync(CreateMenuCommand command, CancellationToken cancellationToken = default)
@@ -34,7 +40,13 @@ public sealed class MenuHandlers(
             throw new ValidationException("Menu Code and Title are required.");
 
         var normalizedCode = command.Code.Trim().ToUpperInvariant().Replace(' ', '_');
-        if (await dbContext.Menus.IgnoreQueryFilters().AnyAsync(m => m.Code.ToUpper() == normalizedCode, cancellationToken))
+
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: cancellationToken);
+
+        var dup = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM AppMenus WHERE UPPER(Code) = @Code;",
+            new { Code = normalizedCode }, scope.Transaction, cancellationToken: cancellationToken));
+        if (dup > 0)
             throw new ConflictException($"Menu code '{normalizedCode}' already exists.");
 
         var menu = new AppMenu
@@ -52,107 +64,140 @@ public sealed class MenuHandlers(
             BadgeColor = command.BadgeColor?.Trim(),
             SortOrder = command.SortOrder,
             IsVisible = command.IsVisible,
-            IsSystemMenu = false
+            IsSystemMenu = false,
+            CreatedAt = DateTime.UtcNow,
+            CreatedBy = auditService.CurrentActor
         };
 
-        dbContext.Menus.Add(menu);
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO AppMenus
+                (Id, ParentId, Code, Title, SectionTitle, Icon, RoutePath, PermissionCode, RequiredModule,
+                 BadgeText, BadgeColor, SortOrder, IsVisible, IsSystemMenu, RequiresApproval, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@Id, @ParentId, @Code, @Title, @SectionTitle, @Icon, @RoutePath, @PermissionCode, @RequiredModule,
+                 @BadgeText, @BadgeColor, @SortOrder, @IsVisible, 0, 0, @CreatedAt, @CreatedBy, 0);
+            """, menu, scope.Transaction, cancellationToken: cancellationToken));
 
-        // Automatically grant visibility to SuperAdmin
-        var superAdmin = await dbContext.Roles.FirstOrDefaultAsync(r => r.Code == "SUPER_ADMIN", cancellationToken);
-        if (superAdmin is not null)
+        var superAdminId = await scope.Connection.QueryFirstOrDefaultAsync<Guid?>(new CommandDefinition(
+            "SELECT Id FROM AppRoles WHERE IsDeleted = 0 AND Code = 'SUPER_ADMIN';",
+            transaction: scope.Transaction, cancellationToken: cancellationToken));
+
+        if (superAdminId.HasValue)
         {
-            dbContext.RoleMenus.Add(new RoleMenu { RoleId = superAdmin.Id, MenuId = menu.Id });
+            await scope.Connection.ExecuteAsync(new CommandDefinition(
+                "INSERT INTO AppRoleMenus (RoleId, MenuId) VALUES (@RoleId, @MenuId);",
+                new { RoleId = superAdminId.Value, MenuId = menu.Id },
+                scope.Transaction, cancellationToken: cancellationToken));
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return MapSingle(menu);
+        await auditService.WriteCreateAsync(scope.Connection, scope.Transaction, nameof(AppMenu), menu.Id, menu, cancellationToken);
+        await scope.CommitAsync(cancellationToken);
+        return MapSingle(menu, 0);
     }
 
     public async Task<MenuManageDto> HandleAsync(UpdateMenuCommand command, CancellationToken cancellationToken = default)
     {
-        var menu = await dbContext.Menus.FirstOrDefaultAsync(m => m.Id == command.Id, cancellationToken)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: cancellationToken);
+
+        var oldMenu = await scope.Connection.QueryFirstOrDefaultAsync<AppMenu>(new CommandDefinition(
+            "SELECT * FROM AppMenus WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: cancellationToken))
             ?? throw new NotFoundException("Menu not found.");
 
-        if (command.ParentId == menu.Id)
+        if (command.ParentId == oldMenu.Id)
             throw new ValidationException("A menu cannot be its own parent.");
 
-        menu.ParentId = command.ParentId;
-        menu.Title = command.Title.Trim();
-        menu.SectionTitle = command.SectionTitle?.Trim();
-        menu.Icon = string.IsNullOrWhiteSpace(command.Icon) ? menu.Icon : command.Icon.Trim();
-        menu.RoutePath = command.RoutePath?.Trim();
-        menu.PermissionCode = command.PermissionCode?.Trim();
-        menu.RequiredModule = command.RequiredModule?.Trim();
-        menu.BadgeText = command.BadgeText?.Trim();
-        menu.BadgeColor = command.BadgeColor?.Trim();
-        menu.SortOrder = command.SortOrder;
-        menu.IsVisible = command.IsVisible;
+        var updatedMenu = new AppMenu
+        {
+            Id = oldMenu.Id,
+            ParentId = command.ParentId,
+            Code = oldMenu.Code,
+            Title = command.Title.Trim(),
+            SectionTitle = command.SectionTitle?.Trim(),
+            Icon = string.IsNullOrWhiteSpace(command.Icon) ? oldMenu.Icon : command.Icon.Trim(),
+            RoutePath = command.RoutePath?.Trim(),
+            PermissionCode = command.PermissionCode?.Trim(),
+            RequiredModule = command.RequiredModule?.Trim(),
+            BadgeText = command.BadgeText?.Trim(),
+            BadgeColor = command.BadgeColor?.Trim(),
+            SortOrder = command.SortOrder,
+            IsVisible = command.IsVisible,
+            IsSystemMenu = oldMenu.IsSystemMenu,
+            RequiresApproval = oldMenu.RequiresApproval,
+            CreatedAt = oldMenu.CreatedAt,
+            CreatedBy = oldMenu.CreatedBy,
+            UpdatedAt = DateTime.UtcNow,
+            UpdatedBy = auditService.CurrentActor
+        };
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return MapSingle(menu);
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE AppMenus
+            SET ParentId = @ParentId, Title = @Title, SectionTitle = @SectionTitle, Icon = @Icon,
+                RoutePath = @RoutePath, PermissionCode = @PermissionCode, RequiredModule = @RequiredModule,
+                BadgeText = @BadgeText, BadgeColor = @BadgeColor, SortOrder = @SortOrder, IsVisible = @IsVisible,
+                UpdatedAt = @UpdatedAt, UpdatedBy = @UpdatedBy
+            WHERE Id = @Id;
+            """, updatedMenu, scope.Transaction, cancellationToken: cancellationToken));
+
+        var stepCount = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM MenuApprovalSteps WHERE MenuId = @Id;",
+            new { updatedMenu.Id }, scope.Transaction, cancellationToken: cancellationToken));
+
+        await auditService.WriteUpdateAsync(scope.Connection, scope.Transaction, nameof(AppMenu), oldMenu.Id, oldMenu, updatedMenu, cancellationToken);
+        await scope.CommitAsync(cancellationToken);
+        return MapSingle(updatedMenu, stepCount);
     }
 
     public async Task<bool> HandleAsync(DeleteMenuCommand command, CancellationToken cancellationToken = default)
     {
-        var menu = await dbContext.Menus
-            .Include(m => m.Children)
-            .FirstOrDefaultAsync(m => m.Id == command.Id, cancellationToken)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: cancellationToken);
+
+        var menu = await scope.Connection.QueryFirstOrDefaultAsync<AppMenu>(new CommandDefinition(
+            "SELECT * FROM AppMenus WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: cancellationToken))
             ?? throw new NotFoundException("Menu not found.");
 
         if (menu.IsSystemMenu)
             throw new ForbiddenException("System core menus cannot be deleted; hide them via visibility toggle instead.");
 
-        if (menu.Children.Any(c => !c.IsDeleted))
+        var childCount = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM AppMenus WHERE ParentId = @Id AND IsDeleted = 0;",
+            new { menu.Id }, scope.Transaction, cancellationToken: cancellationToken));
+
+        if (childCount > 0)
             throw new ConflictException("Remove or move child menus before deleting this menu.");
 
-        dbContext.Menus.Remove(menu);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await scope.Connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE AppMenus SET IsDeleted = 1, DeletedAt = @Now, DeletedBy = @Actor WHERE Id = @Id;",
+            new { Now = DateTime.UtcNow, Actor = auditService.CurrentActor, menu.Id },
+            scope.Transaction, cancellationToken: cancellationToken));
+
+        await auditService.WriteSoftDeleteAsync(scope.Connection, scope.Transaction, nameof(AppMenu), menu.Id, menu, cancellationToken);
+        await scope.CommitAsync(cancellationToken);
         return true;
     }
 
-    private List<MenuManageDto> BuildTree(List<AppMenu> allMenus, Guid? parentId) =>
+    private List<MenuManageDto> BuildTree(List<AppMenu> allMenus, Dictionary<Guid, int> stepCounts, Guid? parentId) =>
         allMenus
             .Where(m => m.ParentId == parentId)
             .OrderBy(m => m.SortOrder)
             .ThenBy(m => m.Title)
             .Select(m => new MenuManageDto(
-                m.Id,
-                m.ParentId,
-                m.Code,
-                m.Title,
-                m.SectionTitle,
-                m.Icon,
-                m.RoutePath,
-                m.PermissionCode,
-                m.RequiredModule,
-                m.BadgeText,
-                m.BadgeColor,
-                m.SortOrder,
-                m.IsVisible,
-                m.IsSystemMenu,
+                m.Id, m.ParentId, m.Code, m.Title, m.SectionTitle, m.Icon, m.RoutePath,
+                m.PermissionCode, m.RequiredModule, m.BadgeText, m.BadgeColor, m.SortOrder,
+                m.IsVisible, m.IsSystemMenu,
                 clientContext.IsModuleEnabled(m.RequiredModule),
                 m.RequiresApproval,
-                m.ApprovalSteps.Count,
-                BuildTree(allMenus, m.Id)))
+                stepCounts.GetValueOrDefault(m.Id),
+                BuildTree(allMenus, stepCounts, m.Id)))
             .ToList();
 
-    private MenuManageDto MapSingle(AppMenu m) => new(
-        m.Id,
-        m.ParentId,
-        m.Code,
-        m.Title,
-        m.SectionTitle,
-        m.Icon,
-        m.RoutePath,
-        m.PermissionCode,
-        m.RequiredModule,
-        m.BadgeText,
-        m.BadgeColor,
-        m.SortOrder,
-        m.IsVisible,
-        m.IsSystemMenu,
+    private MenuManageDto MapSingle(AppMenu m, int stepCount) => new(
+        m.Id, m.ParentId, m.Code, m.Title, m.SectionTitle, m.Icon, m.RoutePath,
+        m.PermissionCode, m.RequiredModule, m.BadgeText, m.BadgeColor, m.SortOrder,
+        m.IsVisible, m.IsSystemMenu,
         clientContext.IsModuleEnabled(m.RequiredModule),
         m.RequiresApproval,
-        m.ApprovalSteps.Count,
+        stepCount,
         []);
 }

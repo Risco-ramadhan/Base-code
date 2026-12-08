@@ -1,16 +1,19 @@
+using System.Data;
+using Dapper;
 using EnterpriseBase.Application.Common.CQRS;
 using EnterpriseBase.Application.Common.Models;
 using EnterpriseBase.Application.Features.Approvals;
 using EnterpriseBase.Domain.Entities;
 using EnterpriseBase.Domain.Exceptions;
-using EnterpriseBase.Infrastructure.Persistence;
+using EnterpriseBase.Infrastructure.Persistence.Dapper;
 using EnterpriseBase.Infrastructure.Services;
-using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseBase.Infrastructure.Handlers;
 
 public sealed class ApprovalHandlers(
-    AppDbContext dbContext,
+    ISqlConnectionFactory connectionFactory,
+    IDapperUnitOfWork unitOfWork,
+    IDapperAuditService auditService,
     ApprovalWorkflowService workflowService) :
     IQueryHandler<GetMenuApprovalRuleQuery, MenuApprovalRuleDto>,
     ICommandHandler<SaveMenuApprovalRuleCommand, MenuApprovalRuleDto>,
@@ -33,25 +36,12 @@ public sealed class ApprovalHandlers(
     // =========================================================================
     public async Task<MenuApprovalRuleDto> HandleAsync(GetMenuApprovalRuleQuery query, CancellationToken ct = default)
     {
-        var menu = await dbContext.Menus
-            .AsNoTracking()
-            .Include(m => m.ApprovalSteps)
-                .ThenInclude(s => s.ApproverRole)
-            .Include(m => m.ApprovalSteps)
-                .ThenInclude(s => s.ApproverUser)
-            .FirstOrDefaultAsync(m => m.Id == query.MenuId, ct)
-            ?? throw new NotFoundException("Menu not found.");
-
-        return MapMenuRule(menu);
+        await using var lease = await connectionFactory.OpenConnectionAsync(ct);
+        return await LoadMenuRuleAsync(lease.Connection, null, query.MenuId, ct);
     }
 
     public async Task<MenuApprovalRuleDto> HandleAsync(SaveMenuApprovalRuleCommand command, CancellationToken ct = default)
     {
-        var menu = await dbContext.Menus
-            .Include(m => m.ApprovalSteps)
-            .FirstOrDefaultAsync(m => m.Id == command.MenuId, ct)
-            ?? throw new NotFoundException("Menu not found.");
-
         if (command.RequiresApproval && command.Steps.Count == 0)
             throw new ValidationException("At least one approval step is required when RequiresApproval is enabled.");
 
@@ -63,32 +53,51 @@ public sealed class ApprovalHandlers(
                 throw new ValidationException($"Step '{step.StepName}' must specify either an Approver Role or a Specific User.");
         }
 
-        menu.RequiresApproval = command.RequiresApproval;
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
 
-        // Replace steps cleanly
-        if (menu.ApprovalSteps.Count > 0)
-        {
-            dbContext.MenuApprovalSteps.RemoveRange(menu.ApprovalSteps);
-            await dbContext.SaveChangesAsync(ct);
-        }
+        var menu = await scope.Connection.QueryFirstOrDefaultAsync<AppMenu>(new CommandDefinition(
+            "SELECT * FROM AppMenus WHERE Id = @Id AND IsDeleted = 0;",
+            new { Id = command.MenuId }, scope.Transaction, cancellationToken: ct))
+            ?? throw new NotFoundException("Menu not found.");
+
+        await scope.Connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE AppMenus SET RequiresApproval = @RequiresApproval, UpdatedAt = @Now, UpdatedBy = @Actor WHERE Id = @Id;",
+            new { command.RequiresApproval, Now = DateTime.UtcNow, Actor = auditService.CurrentActor, menu.Id },
+            scope.Transaction, cancellationToken: ct));
+
+        await scope.Connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM MenuApprovalSteps WHERE MenuId = @MenuId;",
+            new { MenuId = menu.Id }, scope.Transaction, cancellationToken: ct));
 
         int order = 1;
         foreach (var input in command.Steps.OrderBy(s => s.StepOrder))
         {
-            dbContext.MenuApprovalSteps.Add(new MenuApprovalStep
-            {
-                Id = Guid.NewGuid(),
-                MenuId = menu.Id,
-                StepOrder = order++,
-                StepName = input.StepName.Trim(),
-                ApproverRoleId = input.ApproverRoleId,
-                ApproverUserId = input.ApproverUserId,
-                IsMandatory = input.IsMandatory
-            });
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO MenuApprovalSteps
+                    (Id, MenuId, StepOrder, StepName, ApproverRoleId, ApproverUserId, IsMandatory)
+                VALUES
+                    (@Id, @MenuId, @StepOrder, @StepName, @ApproverRoleId, @ApproverUserId, @IsMandatory);
+                """,
+                new
+                {
+                    Id = Guid.NewGuid(),
+                    MenuId = menu.Id,
+                    StepOrder = order++,
+                    StepName = input.StepName.Trim(),
+                    input.ApproverRoleId,
+                    input.ApproverUserId,
+                    input.IsMandatory
+                }, scope.Transaction, cancellationToken: ct));
         }
 
-        await dbContext.SaveChangesAsync(ct);
-        return await HandleAsync(new GetMenuApprovalRuleQuery(menu.Id), ct);
+        await auditService.WriteUpdateAsync(scope.Connection, scope.Transaction, nameof(AppMenu), menu.Id,
+            new { menu.RequiresApproval },
+            new { command.RequiresApproval },
+            ct);
+
+        var ruleDto = await LoadMenuRuleAsync(scope.Connection, scope.Transaction, menu.Id, ct);
+        await scope.CommitAsync(ct);
+        return ruleDto;
     }
 
     // =========================================================================
@@ -96,52 +105,65 @@ public sealed class ApprovalHandlers(
     // =========================================================================
     public async Task<PagedResponse<ApprovalInboxItemDto>> HandleAsync(GetApprovalInboxQuery query, CancellationToken ct = default)
     {
-        var actor = await workflowService.GetCurrentActorAsync(ct);
+        await using var lease = await connectionFactory.OpenConnectionAsync(ct);
+        var actor = await workflowService.GetCurrentActorAsync(lease.Connection, null, ct);
+
         var page = query.Page < 1 ? 1 : query.Page;
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
+        var mode = (query.Mode ?? "MyPending").Trim();
 
-        var q = dbContext.ApprovalInstances
-            .AsNoTracking()
-            .Include(i => i.Steps)
-            .AsQueryable();
+        var where = "i.IsDeleted = 0";
+        var param = new DynamicParameters();
 
         if (!string.IsNullOrWhiteSpace(query.MenuCode))
-            q = q.Where(i => i.MenuCode == query.MenuCode);
+        {
+            where += " AND i.MenuCode = @MenuCode";
+            param.Add("MenuCode", query.MenuCode.Trim());
+        }
 
         if (query.Status.HasValue)
-            q = q.Where(i => i.Status == query.Status.Value);
+        {
+            where += " AND i.Status = @Status";
+            param.Add("Status", (int)query.Status.Value);
+        }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var term = query.Search.Trim().ToLowerInvariant();
-            q = q.Where(i =>
-                i.DocumentNumber.ToLower().Contains(term) ||
-                i.DocumentTitle.ToLower().Contains(term) ||
-                i.MenuTitle.ToLower().Contains(term) ||
-                i.RequestedByName.ToLower().Contains(term));
+            where += " AND (LOWER(i.DocumentNumber) LIKE @Term OR LOWER(i.DocumentTitle) LIKE @Term OR LOWER(i.MenuTitle) LIKE @Term OR LOWER(i.RequestedByName) LIKE @Term)";
+            param.Add("Term", $"%{query.Search.Trim().ToLowerInvariant()}%");
         }
 
-        var mode = (query.Mode ?? "MyPending").Trim();
         if (mode.Equals("MySubmitted", StringComparison.OrdinalIgnoreCase))
         {
-            q = q.Where(i => i.RequestedByUserId == actor.UserId);
+            where += " AND i.RequestedByUserId = @UserId";
+            param.Add("UserId", actor.UserId);
         }
         else if (mode.Equals("MyPending", StringComparison.OrdinalIgnoreCase))
         {
-            q = q.Where(i => i.Status == ApprovalStatus.Pending);
+            where += " AND i.Status = @PendingStatus";
+            param.Add("PendingStatus", (int)ApprovalStatus.Pending);
         }
 
-        var allMatching = await q
-            .OrderByDescending(i => i.RequestedAt)
-            .ToListAsync(ct);
+        var instances = (await lease.Connection.QueryAsync<ApprovalInstance>(new CommandDefinition(
+            $"SELECT i.* FROM ApprovalInstances i WHERE {where} ORDER BY i.RequestedAt DESC;",
+            param, cancellationToken: ct))).ToList();
 
-        IEnumerable<ApprovalInstance> filtered = allMatching;
+        var instanceIds = instances.Select(i => i.Id).ToArray();
+        var stepsByInstance = instanceIds.Length > 0
+            ? (await lease.Connection.QueryAsync<ApprovalInstanceStep>(new CommandDefinition(
+                "SELECT * FROM ApprovalInstanceSteps WHERE ApprovalInstanceId IN @Ids;",
+                new { Ids = instanceIds }, cancellationToken: ct)))
+                .GroupBy(s => s.ApprovalInstanceId)
+                .ToDictionary(g => g.Key, g => g.ToList())
+            : new Dictionary<Guid, List<ApprovalInstanceStep>>();
+
+        IEnumerable<ApprovalInstance> filtered = instances;
         if (mode.Equals("MyPending", StringComparison.OrdinalIgnoreCase))
         {
-            filtered = allMatching.Where(i =>
+            filtered = instances.Where(i =>
             {
-                var currentStep = i.Steps.FirstOrDefault(s => s.StepOrder == i.CurrentStepOrder);
-                return workflowService.CanActorActOnStep(actor, currentStep);
+                var step = stepsByInstance.GetValueOrDefault(i.Id)?.FirstOrDefault(s => s.StepOrder == i.CurrentStepOrder);
+                return workflowService.CanActorActOnStep(actor, step);
             });
         }
 
@@ -151,7 +173,7 @@ public sealed class ApprovalHandlers(
             .Take(pageSize)
             .Select(i =>
             {
-                var currentStep = i.Steps.FirstOrDefault(s => s.StepOrder == i.CurrentStepOrder);
+                var currentStep = stepsByInstance.GetValueOrDefault(i.Id)?.FirstOrDefault(s => s.StepOrder == i.CurrentStepOrder);
                 var approverLabel = currentStep is null
                     ? null
                     : !string.IsNullOrWhiteSpace(currentStep.ApproverUserName)
@@ -159,24 +181,10 @@ public sealed class ApprovalHandlers(
                         : $"Role: {currentStep.ApproverRoleName}";
 
                 return new ApprovalInboxItemDto(
-                    i.Id,
-                    i.MenuCode,
-                    i.MenuTitle,
-                    i.EntityName,
-                    i.EntityId,
-                    i.DocumentNumber,
-                    i.DocumentTitle,
-                    i.DocumentSummary,
-                    i.RoutePath,
-                    i.Status,
-                    i.CurrentStepOrder,
-                    i.TotalSteps,
-                    currentStep?.StepName,
-                    approverLabel,
-                    i.RequestedByName,
-                    i.RequestedAt,
-                    i.CompletedAt,
-                    i.FinalRemarks,
+                    i.Id, i.MenuCode, i.MenuTitle, i.EntityName, i.EntityId,
+                    i.DocumentNumber, i.DocumentTitle, i.DocumentSummary, i.RoutePath,
+                    i.Status, i.CurrentStepOrder, i.TotalSteps, currentStep?.StepName, approverLabel,
+                    i.RequestedByName, i.RequestedAt, i.CompletedAt, i.FinalRemarks,
                     i.Status == ApprovalStatus.Pending && workflowService.CanActorActOnStep(actor, currentStep));
             })
             .ToList();
@@ -192,125 +200,129 @@ public sealed class ApprovalHandlers(
 
     public async Task<ApprovalInstanceDetailDto> HandleAsync(GetApprovalInstanceDetailQuery query, CancellationToken ct = default)
     {
-        var actor = await workflowService.GetCurrentActorAsync(ct);
-        var instance = await dbContext.ApprovalInstances
-            .AsNoTracking()
-            .Include(i => i.Steps)
-            .Include(i => i.ActionLogs)
-            .FirstOrDefaultAsync(i => i.Id == query.InstanceId, ct)
-            ?? throw new NotFoundException("Approval instance not found.");
-
-        return MapInstanceDetail(instance, actor);
+        await using var lease = await connectionFactory.OpenConnectionAsync(ct);
+        var actor = await workflowService.GetCurrentActorAsync(lease.Connection, null, ct);
+        return await LoadInstanceDetailAsync(lease.Connection, null, query.InstanceId, actor, ct);
     }
 
     public async Task<ApprovalInstanceDetailDto> HandleAsync(ActOnApprovalInstanceCommand command, CancellationToken ct = default)
     {
-        var instance = await dbContext.ApprovalInstances
-            .Include(i => i.Steps)
-            .Include(i => i.ActionLogs)
-            .FirstOrDefaultAsync(i => i.Id == command.InstanceId, ct)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
+
+        var inst = await scope.Connection.QueryFirstOrDefaultAsync<ApprovalInstance>(new CommandDefinition(
+            "SELECT * FROM ApprovalInstances WHERE Id = @Id AND IsDeleted = 0;",
+            new { Id = command.InstanceId }, scope.Transaction, cancellationToken: ct))
             ?? throw new NotFoundException("Approval instance not found.");
 
-        // Resolve underlying ApprovableEntity (extensible switch by EntityName)
-        ApprovableEntity<Guid>? targetEntity = instance.EntityName switch
-        {
-            nameof(PurchaseRequest) => await dbContext.PurchaseRequests.FirstOrDefaultAsync(p => p.Id == instance.EntityId, ct),
-            _ => null
-        };
+        PurchaseRequest? prEntity = inst.EntityName == nameof(PurchaseRequest)
+            ? await scope.Connection.QueryFirstOrDefaultAsync<PurchaseRequest>(new CommandDefinition(
+                "SELECT * FROM PurchaseRequests WHERE Id = @Id AND IsDeleted = 0;",
+                new { Id = inst.EntityId }, scope.Transaction, cancellationToken: ct))
+            : null;
 
+        var oldStatus = prEntity?.ApprovalStatus;
         var decision = command.Decision.Trim().ToUpperInvariant();
+
         if (decision == "APPROVE")
         {
-            await workflowService.ApproveAsync(instance, targetEntity, command.Comments, ct);
+            await workflowService.ApproveAsync(scope.Connection, scope.Transaction, inst.Id, prEntity, command.Comments, ct);
         }
         else if (decision == "REJECT")
         {
-            await workflowService.RejectAsync(instance, targetEntity, command.Comments ?? string.Empty, ct);
+            await workflowService.RejectAsync(scope.Connection, scope.Transaction, inst.Id, prEntity, command.Comments ?? string.Empty, ct);
         }
         else
         {
             throw new ValidationException("Decision must be 'APPROVE' or 'REJECT'.");
         }
 
-        await dbContext.SaveChangesAsync(ct);
-        return await HandleAsync(new GetApprovalInstanceDetailQuery(instance.Id), ct);
+        if (prEntity is not null)
+        {
+            await SyncPurchaseRequestWorkflowColumnsAsync(scope.Connection, scope.Transaction, prEntity, ct);
+            if (oldStatus.HasValue)
+            {
+                await auditService.WriteUpdateAsync(scope.Connection, scope.Transaction, nameof(PurchaseRequest), prEntity.Id,
+                    new { ApprovalStatus = oldStatus.Value },
+                    new { prEntity.ApprovalStatus, prEntity.CurrentStepOrder, prEntity.StatusRemarks }, ct);
+            }
+        }
+
+        var actor = await workflowService.GetCurrentActorAsync(scope.Connection, scope.Transaction, ct);
+        var detail = await LoadInstanceDetailAsync(scope.Connection, scope.Transaction, inst.Id, actor, ct);
+        await scope.CommitAsync(ct);
+        return detail;
     }
 
     // =========================================================================
-    // 3. Sample Business Menu: Purchase Requests (Draft/Pending/Approved/Reject/Void)
+    // 3. Purchase Requests (Draft / Pending / Approved / Rejected / Void)
     // =========================================================================
     public async Task<PurchaseRequestListResultDto> HandleAsync(GetPurchaseRequestsQuery query, CancellationToken ct = default)
     {
-        var actor = await workflowService.GetCurrentActorAsync(ct);
+        await using var lease = await connectionFactory.OpenConnectionAsync(ct);
+        var conn = lease.Connection;
+
+        var actor = await workflowService.GetCurrentActorAsync(conn, null, ct);
         var page = query.Page < 1 ? 1 : query.Page;
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
+        var offset = (page - 1) * pageSize;
 
-        var menu = await dbContext.Menus
-            .AsNoTracking()
-            .Include(m => m.ApprovalSteps)
-            .FirstOrDefaultAsync(m => m.Code == PurchaseRequestMenuCode, ct);
+        var menuMeta = await conn.QueryFirstOrDefaultAsync<(bool RequiresApproval, int StepCount)>(new CommandDefinition("""
+            SELECT m.RequiresApproval,
+                   (SELECT COUNT(1) FROM MenuApprovalSteps ms WHERE ms.MenuId = m.Id) AS StepCount
+            FROM AppMenus m
+            WHERE m.Code = @Code AND m.IsDeleted = 0;
+            """,
+            new { Code = PurchaseRequestMenuCode }, cancellationToken: ct));
 
-        var countsRaw = await dbContext.PurchaseRequests
-            .AsNoTracking()
-            .GroupBy(p => p.ApprovalStatus)
-            .Select(g => new { Status = g.Key, Count = g.Count() })
-            .ToListAsync(ct);
+        var countsRows = (await conn.QueryAsync<(int Status, int Cnt)>(new CommandDefinition("""
+            SELECT ApprovalStatus AS Status, COUNT(1) AS Cnt
+            FROM PurchaseRequests
+            WHERE IsDeleted = 0
+            GROUP BY ApprovalStatus;
+            """, cancellationToken: ct))).ToDictionary(x => (ApprovalStatus)x.Status, x => x.Cnt);
 
         var counts = new PurchaseRequestSummaryCountsDto(
-            countsRaw.FirstOrDefault(x => x.Status == ApprovalStatus.Draft)?.Count ?? 0,
-            countsRaw.FirstOrDefault(x => x.Status == ApprovalStatus.Pending)?.Count ?? 0,
-            countsRaw.FirstOrDefault(x => x.Status == ApprovalStatus.Approved)?.Count ?? 0,
-            countsRaw.FirstOrDefault(x => x.Status == ApprovalStatus.Rejected)?.Count ?? 0,
-            countsRaw.FirstOrDefault(x => x.Status == ApprovalStatus.Void)?.Count ?? 0);
+            countsRows.GetValueOrDefault(ApprovalStatus.Draft),
+            countsRows.GetValueOrDefault(ApprovalStatus.Pending),
+            countsRows.GetValueOrDefault(ApprovalStatus.Approved),
+            countsRows.GetValueOrDefault(ApprovalStatus.Rejected),
+            countsRows.GetValueOrDefault(ApprovalStatus.Void));
 
-        var q = dbContext.PurchaseRequests.AsNoTracking().AsQueryable();
+        var where = "IsDeleted = 0";
+        var param = new DynamicParameters();
 
         if (query.Status.HasValue)
-            q = q.Where(p => p.ApprovalStatus == query.Status.Value);
+        {
+            where += " AND ApprovalStatus = @Status";
+            param.Add("Status", (int)query.Status.Value);
+        }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var term = query.Search.Trim().ToLowerInvariant();
-            q = q.Where(p =>
-                p.DocumentNumber.ToLower().Contains(term) ||
-                p.Title.ToLower().Contains(term) ||
-                p.Department.ToLower().Contains(term) ||
-                p.VendorName.ToLower().Contains(term));
+            where += " AND (LOWER(DocumentNumber) LIKE @Term OR LOWER(Title) LIKE @Term OR LOWER(Department) LIKE @Term OR LOWER(VendorName) LIKE @Term)";
+            param.Add("Term", $"%{query.Search.Trim().ToLowerInvariant()}%");
         }
 
-        var totalCount = await q.CountAsync(ct);
-        var items = await q
-            .OrderByDescending(p => p.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(ct);
+        param.Add("Offset", offset);
+        param.Add("PageSize", pageSize);
 
-        // Load active ApprovalInstances for Pending items to compute CanCurrentUserApprove accurately
-        var pendingInstanceIds = items
+        var totalCount = await conn.ExecuteScalarAsync<int>(new CommandDefinition(
+            $"SELECT COUNT(1) FROM PurchaseRequests WHERE {where};", param, cancellationToken: ct));
+
+        var items = (await conn.QueryAsync<PurchaseRequest>(new CommandDefinition(
+            $"SELECT * FROM PurchaseRequests WHERE {where} {lease.Dialect.Paginate("ORDER BY CreatedAt DESC")};",
+            param, cancellationToken: ct))).ToList();
+
+        var pendingIds = items
             .Where(p => p.ApprovalStatus == ApprovalStatus.Pending && p.ApprovalInstanceId.HasValue)
-            .Select(p => p.ApprovalInstanceId!.Value)
-            .ToList();
+            .Select(p => p.ApprovalInstanceId!.Value);
+        var canApproveMap = await workflowService.ComputeCanApproveMapAsync(conn, null, actor, pendingIds, ct);
 
-        var instancesById = pendingInstanceIds.Count > 0
-            ? await dbContext.ApprovalInstances
-                .AsNoTracking()
-                .Include(i => i.Steps)
-                .Where(i => pendingInstanceIds.Contains(i.Id))
-                .ToDictionaryAsync(i => i.Id, ct)
-            : new Dictionary<Guid, ApprovalInstance>();
-
-        var dtos = items.Select(p =>
-        {
-            var canApprove = false;
-            if (p.ApprovalStatus == ApprovalStatus.Pending &&
-                p.ApprovalInstanceId.HasValue &&
-                instancesById.TryGetValue(p.ApprovalInstanceId.Value, out var inst))
-            {
-                var step = inst.Steps.FirstOrDefault(s => s.StepOrder == inst.CurrentStepOrder);
-                canApprove = workflowService.CanActorActOnStep(actor, step);
-            }
-            return MapPurchaseRequest(p, canApprove);
-        }).ToList();
+        var dtos = items.Select(p => MapPurchaseRequest(
+            p,
+            p.ApprovalStatus == ApprovalStatus.Pending &&
+            p.ApprovalInstanceId.HasValue &&
+            canApproveMap.GetValueOrDefault(p.ApprovalInstanceId.Value))).ToList();
 
         return new PurchaseRequestListResultDto(
             new PagedResponse<PurchaseRequestItemDto>
@@ -321,8 +333,8 @@ public sealed class ApprovalHandlers(
                 TotalCount = totalCount
             },
             counts,
-            menu?.RequiresApproval ?? false,
-            menu?.ApprovalSteps.Count ?? 0);
+            menuMeta.RequiresApproval,
+            menuMeta.StepCount);
     }
 
     public async Task<PurchaseRequestItemDto> HandleAsync(CreatePurchaseRequestCommand command, CancellationToken ct = default)
@@ -333,8 +345,12 @@ public sealed class ApprovalHandlers(
         if (command.TotalAmount <= 0)
             throw new ValidationException("Total Amount must be greater than zero.");
 
-        var count = await dbContext.PurchaseRequests.IgnoreQueryFilters().CountAsync(ct);
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
+
+        var count = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM PurchaseRequests;", transaction: scope.Transaction, cancellationToken: ct));
         var docNo = $"PR-{DateTime.UtcNow:yyyyMM}-{(count + 1):D4}";
+        var now = DateTime.UtcNow;
 
         var pr = new PurchaseRequest
         {
@@ -346,215 +362,325 @@ public sealed class ApprovalHandlers(
             TotalAmount = command.TotalAmount,
             Currency = string.IsNullOrWhiteSpace(command.Currency) ? "IDR" : command.Currency.Trim().ToUpperInvariant(),
             Notes = command.Notes?.Trim(),
-            ApprovalStatus = ApprovalStatus.Draft
+            ApprovalStatus = ApprovalStatus.Draft,
+            CreatedAt = now,
+            CreatedBy = auditService.CurrentActor
         };
 
-        dbContext.PurchaseRequests.Add(pr);
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO PurchaseRequests
+                (Id, DocumentNumber, Title, Department, VendorName, TotalAmount, Currency, Notes,
+                 ApprovalStatus, CurrentStepOrder, TotalSteps, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@Id, @DocumentNumber, @Title, @Department, @VendorName, @TotalAmount, @Currency, @Notes,
+                 @ApprovalStatus, 0, 0, @CreatedAt, @CreatedBy, 0);
+            """, pr, scope.Transaction, cancellationToken: ct));
 
         if (command.SubmitImmediately)
         {
             var summary = $"{pr.Department} • Vendor: {pr.VendorName} • {pr.Currency} {pr.TotalAmount:N0}";
-            await workflowService.SubmitAsync(pr, PurchaseRequestMenuCode, pr.Title, summary, pr.Notes, ct);
+            await workflowService.SubmitAsync(scope.Connection, scope.Transaction, pr, PurchaseRequestMenuCode, pr.Title, summary, pr.Notes, ct);
+            await SyncPurchaseRequestWorkflowColumnsAsync(scope.Connection, scope.Transaction, pr, ct);
         }
 
-        await dbContext.SaveChangesAsync(ct);
-        return await MapSingleWithActorAsync(pr, ct);
+        await auditService.WriteCreateAsync(scope.Connection, scope.Transaction, nameof(PurchaseRequest), pr.Id, pr, ct);
+        var dto = await MapSingleWithActorAsync(scope.Connection, scope.Transaction, pr, ct);
+        await scope.CommitAsync(ct);
+        return dto;
     }
 
     public async Task<PurchaseRequestItemDto> HandleAsync(UpdatePurchaseRequestCommand command, CancellationToken ct = default)
     {
-        var pr = await dbContext.PurchaseRequests.FirstOrDefaultAsync(p => p.Id == command.Id, ct)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
+
+        var oldPr = await scope.Connection.QueryFirstOrDefaultAsync<PurchaseRequest>(new CommandDefinition(
+            "SELECT * FROM PurchaseRequests WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: ct))
             ?? throw new NotFoundException("Purchase request not found.");
 
-        if (!pr.IsEditable)
-            throw new ConflictException($"Cannot edit document while in '{pr.ApprovalStatus}' status. Only 'Draft' documents can be edited.");
+        if (!oldPr.IsEditable)
+            throw new ConflictException($"Cannot edit document while in '{oldPr.ApprovalStatus}' status. Only 'Draft' documents can be edited.");
 
         if (command.TotalAmount <= 0)
             throw new ValidationException("Total Amount must be greater than zero.");
 
-        pr.Title = command.Title.Trim();
-        pr.Department = command.Department.Trim();
-        pr.VendorName = command.VendorName.Trim();
-        pr.TotalAmount = command.TotalAmount;
-        pr.Currency = string.IsNullOrWhiteSpace(command.Currency) ? pr.Currency : command.Currency.Trim().ToUpperInvariant();
-        pr.Notes = command.Notes?.Trim();
+        var updatedPr = new PurchaseRequest
+        {
+            Id = oldPr.Id,
+            DocumentNumber = oldPr.DocumentNumber,
+            Title = command.Title.Trim(),
+            Department = command.Department.Trim(),
+            VendorName = command.VendorName.Trim(),
+            TotalAmount = command.TotalAmount,
+            Currency = string.IsNullOrWhiteSpace(command.Currency) ? oldPr.Currency : command.Currency.Trim().ToUpperInvariant(),
+            Notes = command.Notes?.Trim(),
+            ApprovalStatus = oldPr.ApprovalStatus,
+            CurrentStepOrder = oldPr.CurrentStepOrder,
+            TotalSteps = oldPr.TotalSteps,
+            ApprovalInstanceId = oldPr.ApprovalInstanceId,
+            SubmittedAt = oldPr.SubmittedAt,
+            SubmittedBy = oldPr.SubmittedBy,
+            FinalizedAt = oldPr.FinalizedAt,
+            FinalizedBy = oldPr.FinalizedBy,
+            StatusRemarks = oldPr.StatusRemarks,
+            CreatedAt = oldPr.CreatedAt,
+            CreatedBy = oldPr.CreatedBy,
+            UpdatedAt = DateTime.UtcNow,
+            UpdatedBy = auditService.CurrentActor
+        };
 
-        await dbContext.SaveChangesAsync(ct);
-        return await MapSingleWithActorAsync(pr, ct);
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE PurchaseRequests
+            SET Title = @Title, Department = @Department, VendorName = @VendorName,
+                TotalAmount = @TotalAmount, Currency = @Currency, Notes = @Notes,
+                UpdatedAt = @UpdatedAt, UpdatedBy = @UpdatedBy
+            WHERE Id = @Id;
+            """, updatedPr, scope.Transaction, cancellationToken: ct));
+
+        await auditService.WriteUpdateAsync(scope.Connection, scope.Transaction, nameof(PurchaseRequest), oldPr.Id, oldPr, updatedPr, ct);
+        var dto = await MapSingleWithActorAsync(scope.Connection, scope.Transaction, updatedPr, ct);
+        await scope.CommitAsync(ct);
+        return dto;
     }
 
     public async Task<bool> HandleAsync(DeletePurchaseRequestCommand command, CancellationToken ct = default)
     {
-        var pr = await dbContext.PurchaseRequests.FirstOrDefaultAsync(p => p.Id == command.Id, ct)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
+
+        var pr = await scope.Connection.QueryFirstOrDefaultAsync<PurchaseRequest>(new CommandDefinition(
+            "SELECT * FROM PurchaseRequests WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: ct))
             ?? throw new NotFoundException("Purchase request not found.");
 
         if (!pr.IsEditable)
             throw new ConflictException($"Only 'Draft' documents can be deleted. Current status: {pr.ApprovalStatus}. Use Void for Approved documents.");
 
-        dbContext.PurchaseRequests.Remove(pr);
-        await dbContext.SaveChangesAsync(ct);
+        await scope.Connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE PurchaseRequests SET IsDeleted = 1, DeletedAt = @Now, DeletedBy = @Actor WHERE Id = @Id;",
+            new { Now = DateTime.UtcNow, Actor = auditService.CurrentActor, pr.Id },
+            scope.Transaction, cancellationToken: ct));
+
+        await auditService.WriteSoftDeleteAsync(scope.Connection, scope.Transaction, nameof(PurchaseRequest), pr.Id, pr, ct);
+        await scope.CommitAsync(ct);
         return true;
     }
 
     public async Task<PurchaseRequestItemDto> HandleAsync(SubmitPurchaseRequestCommand command, CancellationToken ct = default)
     {
-        var pr = await dbContext.PurchaseRequests.FirstOrDefaultAsync(p => p.Id == command.Id, ct)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
+
+        var pr = await scope.Connection.QueryFirstOrDefaultAsync<PurchaseRequest>(new CommandDefinition(
+            "SELECT * FROM PurchaseRequests WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: ct))
             ?? throw new NotFoundException("Purchase request not found.");
 
+        var oldStatus = pr.ApprovalStatus;
         var summary = $"{pr.Department} • Vendor: {pr.VendorName} • {pr.Currency} {pr.TotalAmount:N0}";
-        await workflowService.SubmitAsync(pr, PurchaseRequestMenuCode, pr.Title, summary, command.Notes, ct);
-        await dbContext.SaveChangesAsync(ct);
-        return await MapSingleWithActorAsync(pr, ct);
+        await workflowService.SubmitAsync(scope.Connection, scope.Transaction, pr, PurchaseRequestMenuCode, pr.Title, summary, command.Notes, ct);
+        await SyncPurchaseRequestWorkflowColumnsAsync(scope.Connection, scope.Transaction, pr, ct);
+
+        await auditService.WriteUpdateAsync(scope.Connection, scope.Transaction, nameof(PurchaseRequest), pr.Id,
+            new { ApprovalStatus = oldStatus },
+            new { pr.ApprovalStatus, pr.CurrentStepOrder, pr.ApprovalInstanceId }, ct);
+
+        var dto = await MapSingleWithActorAsync(scope.Connection, scope.Transaction, pr, ct);
+        await scope.CommitAsync(ct);
+        return dto;
     }
 
     public async Task<PurchaseRequestItemDto> HandleAsync(ApprovePurchaseRequestCommand command, CancellationToken ct = default)
     {
-        var pr = await dbContext.PurchaseRequests.FirstOrDefaultAsync(p => p.Id == command.Id, ct)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
+
+        var pr = await scope.Connection.QueryFirstOrDefaultAsync<PurchaseRequest>(new CommandDefinition(
+            "SELECT * FROM PurchaseRequests WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: ct))
             ?? throw new NotFoundException("Purchase request not found.");
 
         if (!pr.ApprovalInstanceId.HasValue)
             throw new ConflictException("Document does not have an active approval workflow instance.");
 
-        var instance = await dbContext.ApprovalInstances
-            .Include(i => i.Steps)
-            .Include(i => i.ActionLogs)
-            .FirstOrDefaultAsync(i => i.Id == pr.ApprovalInstanceId.Value, ct)
-            ?? throw new NotFoundException("Approval instance not found.");
+        var oldStatus = pr.ApprovalStatus;
+        await workflowService.ApproveAsync(scope.Connection, scope.Transaction, pr.ApprovalInstanceId.Value, pr, command.Comments, ct);
+        await SyncPurchaseRequestWorkflowColumnsAsync(scope.Connection, scope.Transaction, pr, ct);
 
-        await workflowService.ApproveAsync(instance, pr, command.Comments, ct);
-        await dbContext.SaveChangesAsync(ct);
-        return await MapSingleWithActorAsync(pr, ct);
+        await auditService.WriteUpdateAsync(scope.Connection, scope.Transaction, nameof(PurchaseRequest), pr.Id,
+            new { ApprovalStatus = oldStatus },
+            new { pr.ApprovalStatus, pr.CurrentStepOrder, pr.StatusRemarks }, ct);
+
+        var dto = await MapSingleWithActorAsync(scope.Connection, scope.Transaction, pr, ct);
+        await scope.CommitAsync(ct);
+        return dto;
     }
 
     public async Task<PurchaseRequestItemDto> HandleAsync(RejectPurchaseRequestCommand command, CancellationToken ct = default)
     {
-        var pr = await dbContext.PurchaseRequests.FirstOrDefaultAsync(p => p.Id == command.Id, ct)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
+
+        var pr = await scope.Connection.QueryFirstOrDefaultAsync<PurchaseRequest>(new CommandDefinition(
+            "SELECT * FROM PurchaseRequests WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: ct))
             ?? throw new NotFoundException("Purchase request not found.");
 
         if (!pr.ApprovalInstanceId.HasValue)
             throw new ConflictException("Document does not have an active approval workflow instance.");
 
-        var instance = await dbContext.ApprovalInstances
-            .Include(i => i.Steps)
-            .Include(i => i.ActionLogs)
-            .FirstOrDefaultAsync(i => i.Id == pr.ApprovalInstanceId.Value, ct)
-            ?? throw new NotFoundException("Approval instance not found.");
+        var oldStatus = pr.ApprovalStatus;
+        await workflowService.RejectAsync(scope.Connection, scope.Transaction, pr.ApprovalInstanceId.Value, pr, command.Comments, ct);
+        await SyncPurchaseRequestWorkflowColumnsAsync(scope.Connection, scope.Transaction, pr, ct);
 
-        await workflowService.RejectAsync(instance, pr, command.Comments, ct);
-        await dbContext.SaveChangesAsync(ct);
-        return await MapSingleWithActorAsync(pr, ct);
+        await auditService.WriteUpdateAsync(scope.Connection, scope.Transaction, nameof(PurchaseRequest), pr.Id,
+            new { ApprovalStatus = oldStatus },
+            new { pr.ApprovalStatus, pr.StatusRemarks }, ct);
+
+        var dto = await MapSingleWithActorAsync(scope.Connection, scope.Transaction, pr, ct);
+        await scope.CommitAsync(ct);
+        return dto;
     }
 
     public async Task<PurchaseRequestItemDto> HandleAsync(VoidPurchaseRequestCommand command, CancellationToken ct = default)
     {
-        var pr = await dbContext.PurchaseRequests.FirstOrDefaultAsync(p => p.Id == command.Id, ct)
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
+
+        var pr = await scope.Connection.QueryFirstOrDefaultAsync<PurchaseRequest>(new CommandDefinition(
+            "SELECT * FROM PurchaseRequests WHERE Id = @Id AND IsDeleted = 0;",
+            new { command.Id }, scope.Transaction, cancellationToken: ct))
             ?? throw new NotFoundException("Purchase request not found.");
 
-        await workflowService.VoidAsync(pr, command.Reason, ct);
-        await dbContext.SaveChangesAsync(ct);
-        return await MapSingleWithActorAsync(pr, ct);
+        var oldStatus = pr.ApprovalStatus;
+        await workflowService.VoidAsync(scope.Connection, scope.Transaction, pr, command.Reason, ct);
+        await SyncPurchaseRequestWorkflowColumnsAsync(scope.Connection, scope.Transaction, pr, ct);
+
+        await auditService.WriteUpdateAsync(scope.Connection, scope.Transaction, nameof(PurchaseRequest), pr.Id,
+            new { ApprovalStatus = oldStatus },
+            new { pr.ApprovalStatus, pr.StatusRemarks }, ct);
+
+        var dto = await MapSingleWithActorAsync(scope.Connection, scope.Transaction, pr, ct);
+        await scope.CommitAsync(ct);
+        return dto;
     }
 
     // =========================================================================
-    // Mapping Helpers
+    // Helpers
     // =========================================================================
-    private async Task<PurchaseRequestItemDto> MapSingleWithActorAsync(PurchaseRequest pr, CancellationToken ct)
+    private Task SyncPurchaseRequestWorkflowColumnsAsync(IDbConnection conn, IDbTransaction tx, PurchaseRequest pr, CancellationToken ct) =>
+        conn.ExecuteAsync(new CommandDefinition("""
+            UPDATE PurchaseRequests
+            SET ApprovalStatus = @ApprovalStatus,
+                CurrentStepOrder = @CurrentStepOrder,
+                TotalSteps = @TotalSteps,
+                ApprovalInstanceId = @ApprovalInstanceId,
+                SubmittedAt = @SubmittedAt,
+                SubmittedBy = @SubmittedBy,
+                FinalizedAt = @FinalizedAt,
+                FinalizedBy = @FinalizedBy,
+                StatusRemarks = @StatusRemarks,
+                UpdatedAt = @Now,
+                UpdatedBy = @Actor
+            WHERE Id = @Id;
+            """,
+            new
+            {
+                ApprovalStatus = (int)pr.ApprovalStatus,
+                pr.CurrentStepOrder,
+                pr.TotalSteps,
+                pr.ApprovalInstanceId,
+                pr.SubmittedAt,
+                pr.SubmittedBy,
+                pr.FinalizedAt,
+                pr.FinalizedBy,
+                pr.StatusRemarks,
+                Now = DateTime.UtcNow,
+                Actor = auditService.CurrentActor,
+                pr.Id
+            }, tx, cancellationToken: ct));
+
+    private async Task<PurchaseRequestItemDto> MapSingleWithActorAsync(IDbConnection conn, IDbTransaction? tx, PurchaseRequest pr, CancellationToken ct)
     {
         var canApprove = false;
         if (pr.ApprovalStatus == ApprovalStatus.Pending && pr.ApprovalInstanceId.HasValue)
         {
-            var actor = await workflowService.GetCurrentActorAsync(ct);
-            var instance = await dbContext.ApprovalInstances
-                .AsNoTracking()
-                .Include(i => i.Steps)
-                .FirstOrDefaultAsync(i => i.Id == pr.ApprovalInstanceId.Value, ct);
-            var step = instance?.Steps.FirstOrDefault(s => s.StepOrder == instance.CurrentStepOrder);
-            canApprove = workflowService.CanActorActOnStep(actor, step);
+            var actor = await workflowService.GetCurrentActorAsync(conn, tx, ct);
+            var map = await workflowService.ComputeCanApproveMapAsync(conn, tx, actor, [pr.ApprovalInstanceId.Value], ct);
+            canApprove = map.GetValueOrDefault(pr.ApprovalInstanceId.Value);
         }
 
         return MapPurchaseRequest(pr, canApprove);
     }
 
     private static PurchaseRequestItemDto MapPurchaseRequest(PurchaseRequest p, bool canApprove) => new(
-        p.Id,
-        p.DocumentNumber,
-        p.Title,
-        p.Department,
-        p.VendorName,
-        p.TotalAmount,
-        p.Currency,
-        p.Notes,
-        p.ApprovalStatus,
-        p.CurrentStepOrder,
-        p.TotalSteps,
-        p.ApprovalInstanceId,
-        p.SubmittedAt,
-        p.SubmittedBy,
-        p.FinalizedAt,
-        p.FinalizedBy,
-        p.StatusRemarks,
-        p.CreatedAt,
-        p.CreatedBy,
-        canApprove);
+        p.Id, p.DocumentNumber, p.Title, p.Department, p.VendorName, p.TotalAmount, p.Currency, p.Notes,
+        p.ApprovalStatus, p.CurrentStepOrder, p.TotalSteps, p.ApprovalInstanceId,
+        p.SubmittedAt, p.SubmittedBy, p.FinalizedAt, p.FinalizedBy, p.StatusRemarks,
+        p.CreatedAt, p.CreatedBy, canApprove);
 
-    private static MenuApprovalRuleDto MapMenuRule(AppMenu menu) => new(
-        menu.Id,
-        menu.Code,
-        menu.Title,
-        menu.RequiresApproval,
-        menu.ApprovalSteps
-            .OrderBy(s => s.StepOrder)
-            .Select(s => new MenuApprovalStepDto(
-                s.Id,
-                s.StepOrder,
-                s.StepName,
-                s.ApproverRoleId,
-                s.ApproverRole?.Code,
-                s.ApproverRole?.Name,
-                s.ApproverUserId,
-                s.ApproverUser?.FullName,
-                s.IsMandatory))
-            .ToList());
-
-    private ApprovalInstanceDetailDto MapInstanceDetail(ApprovalInstance i, ActorContext actor)
+    private static async Task<MenuApprovalRuleDto> LoadMenuRuleAsync(IDbConnection conn, IDbTransaction? tx, Guid menuId, CancellationToken ct)
     {
-        var currentStep = i.Steps.FirstOrDefault(s => s.StepOrder == i.CurrentStepOrder);
+        var menu = await conn.QueryFirstOrDefaultAsync<AppMenu>(new CommandDefinition(
+            "SELECT * FROM AppMenus WHERE Id = @Id AND IsDeleted = 0;",
+            new { Id = menuId }, tx, cancellationToken: ct))
+            ?? throw new NotFoundException("Menu not found.");
+
+        var steps = (await conn.QueryAsync<MenuApprovalStepRow>(new CommandDefinition("""
+            SELECT ms.Id, ms.StepOrder, ms.StepName, ms.ApproverRoleId,
+                   r.Code AS ApproverRoleCode, r.Name AS ApproverRoleName,
+                   ms.ApproverUserId, u.FullName AS ApproverUserName, ms.IsMandatory
+            FROM MenuApprovalSteps ms
+            LEFT JOIN AppRoles r ON r.Id = ms.ApproverRoleId
+            LEFT JOIN AppUsers u ON u.Id = ms.ApproverUserId
+            WHERE ms.MenuId = @MenuId
+            ORDER BY ms.StepOrder ASC;
+            """,
+            new { MenuId = menu.Id }, tx, cancellationToken: ct)))
+            .Select(s => new MenuApprovalStepDto(
+                s.Id, s.StepOrder, s.StepName, s.ApproverRoleId,
+                s.ApproverRoleCode, s.ApproverRoleName, s.ApproverUserId, s.ApproverUserName, s.IsMandatory))
+            .ToList();
+
+        return new MenuApprovalRuleDto(menu.Id, menu.Code, menu.Title, menu.RequiresApproval, steps);
+    }
+
+    private sealed class MenuApprovalStepRow
+    {
+        public Guid Id { get; init; }
+        public int StepOrder { get; init; }
+        public string StepName { get; init; } = string.Empty;
+        public Guid? ApproverRoleId { get; init; }
+        public string? ApproverRoleCode { get; init; }
+        public string? ApproverRoleName { get; init; }
+        public Guid? ApproverUserId { get; init; }
+        public string? ApproverUserName { get; init; }
+        public bool IsMandatory { get; init; }
+    }
+
+    private async Task<ApprovalInstanceDetailDto> LoadInstanceDetailAsync(
+        IDbConnection conn, IDbTransaction? tx, Guid instanceId, ActorContext actor, CancellationToken ct)
+    {
+        var i = await conn.QueryFirstOrDefaultAsync<ApprovalInstance>(new CommandDefinition(
+            "SELECT * FROM ApprovalInstances WHERE Id = @Id AND IsDeleted = 0;",
+            new { Id = instanceId }, tx, cancellationToken: ct))
+            ?? throw new NotFoundException("Approval instance not found.");
+
+        var steps = (await conn.QueryAsync<ApprovalInstanceStep>(new CommandDefinition(
+            "SELECT * FROM ApprovalInstanceSteps WHERE ApprovalInstanceId = @Id ORDER BY StepOrder ASC;",
+            new { Id = instanceId }, tx, cancellationToken: ct))).ToList();
+
+        var logs = (await conn.QueryAsync<ApprovalActionLog>(new CommandDefinition(
+            "SELECT * FROM ApprovalActionLogs WHERE ApprovalInstanceId = @Id ORDER BY CreatedAt ASC;",
+            new { Id = instanceId }, tx, cancellationToken: ct))).ToList();
+
+        var currentStep = steps.FirstOrDefault(s => s.StepOrder == i.CurrentStepOrder);
         return new ApprovalInstanceDetailDto(
-            i.Id,
-            i.MenuCode,
-            i.MenuTitle,
-            i.EntityName,
-            i.EntityId,
-            i.DocumentNumber,
-            i.DocumentTitle,
-            i.DocumentSummary,
-            i.Status,
-            i.CurrentStepOrder,
-            i.TotalSteps,
-            i.RequestedByName,
-            i.RequestedAt,
-            i.CompletedAt,
-            i.CompletedByName,
-            i.FinalRemarks,
+            i.Id, i.MenuCode, i.MenuTitle, i.EntityName, i.EntityId,
+            i.DocumentNumber, i.DocumentTitle, i.DocumentSummary,
+            i.Status, i.CurrentStepOrder, i.TotalSteps,
+            i.RequestedByName, i.RequestedAt, i.CompletedAt, i.CompletedByName, i.FinalRemarks,
             i.Status == ApprovalStatus.Pending && workflowService.CanActorActOnStep(actor, currentStep),
-            i.Steps.OrderBy(s => s.StepOrder).Select(s => new ApprovalInstanceStepDto(
-                s.Id,
-                s.StepOrder,
-                s.StepName,
-                s.ApproverRoleName,
-                s.ApproverUserName,
-                s.StepStatus,
-                s.ActionByName,
-                s.ActionAt,
-                s.Comments)).ToList(),
-            i.ActionLogs.OrderBy(l => l.CreatedAt).Select(l => new ApprovalActionLogDto(
-                l.Id,
-                l.StepOrder,
-                l.ActionType,
-                l.FromStatus,
-                l.ToStatus,
-                l.ActorName,
-                l.Comments,
-                l.CreatedAt)).ToList());
+            steps.Select(s => new ApprovalInstanceStepDto(
+                s.Id, s.StepOrder, s.StepName, s.ApproverRoleName, s.ApproverUserName,
+                s.StepStatus, s.ActionByName, s.ActionAt, s.Comments)).ToList(),
+            logs.Select(l => new ApprovalActionLogDto(
+                l.Id, l.StepOrder, l.ActionType, l.FromStatus, l.ToStatus,
+                l.ActorName, l.Comments, l.CreatedAt)).ToList());
     }
 }

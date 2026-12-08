@@ -78,7 +78,6 @@ public sealed class ClientConfigurationValidator : IValidateOptions<ClientConfig
     private static readonly HashSet<string> SupportedProviders = new(StringComparer.OrdinalIgnoreCase)
     {
         "SqlServer",
-        "PostgreSql",
         "Sqlite"
     };
 
