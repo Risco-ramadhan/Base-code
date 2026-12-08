@@ -5,6 +5,7 @@ using EnterpriseBase.Application.Common.Interfaces;
 using EnterpriseBase.Application.Common.Settings;
 using EnterpriseBase.Infrastructure;
 using EnterpriseBase.Infrastructure.Persistence;
+using EnterpriseBase.Infrastructure.Persistence.Dapper;
 using EnterpriseBase.WebAPI.Middleware;
 using EnterpriseBase.WebAPI.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -113,6 +114,9 @@ using (var scope = app.Services.CreateScope())
 {
     var initializer = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
     await initializer.InitializeAsync();
+
+    var dbUpRunner = scope.ServiceProvider.GetRequiredService<DbUpMigrationRunner>();
+    dbUpRunner.RunMigrations();
 }
 
 // ---------------------------------------------------------------------------

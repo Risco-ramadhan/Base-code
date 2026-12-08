@@ -4,6 +4,7 @@ using EnterpriseBase.Application.Features.Approvals;
 using EnterpriseBase.Domain.Entities;
 using EnterpriseBase.Domain.Exceptions;
 using EnterpriseBase.Infrastructure.Persistence;
+using EnterpriseBase.Infrastructure.Persistence.Dapper;
 using EnterpriseBase.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,7 +12,8 @@ namespace EnterpriseBase.Infrastructure.Handlers;
 
 public sealed class ApprovalHandlers(
     AppDbContext dbContext,
-    ApprovalWorkflowService workflowService) :
+    ApprovalWorkflowService workflowService,
+    DapperApprovalEngine? dapperApprovalEngine = null) :
     IQueryHandler<GetMenuApprovalRuleQuery, MenuApprovalRuleDto>,
     ICommandHandler<SaveMenuApprovalRuleCommand, MenuApprovalRuleDto>,
     IQueryHandler<GetApprovalInboxQuery, PagedResponse<ApprovalInboxItemDto>>,
@@ -233,6 +235,20 @@ public sealed class ApprovalHandlers(
         }
 
         await dbContext.SaveChangesAsync(ct);
+
+        if (dapperApprovalEngine is not null && DapperApprovalEngine.IsManagedTable(instance.EntityName))
+        {
+            await dapperApprovalEngine.SyncFromApprovalCenterAsync(
+                instance.EntityName,
+                instance.EntityId,
+                instance.Status,
+                instance.CurrentStepOrder,
+                instance.CompletedAt,
+                instance.CompletedByName,
+                instance.FinalRemarks,
+                ct);
+        }
+
         return await HandleAsync(new GetApprovalInstanceDetailQuery(instance.Id), ct);
     }
 

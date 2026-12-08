@@ -12,7 +12,9 @@ using EnterpriseBase.Application.Features.Users;
 using EnterpriseBase.Infrastructure.ClientCustomizations;
 using EnterpriseBase.Infrastructure.Handlers;
 using EnterpriseBase.Infrastructure.Persistence;
+using EnterpriseBase.Infrastructure.Persistence.Dapper;
 using EnterpriseBase.Infrastructure.Persistence.Interceptors;
+using EnterpriseBase.Infrastructure.Repositories.ProductMiV2;
 using EnterpriseBase.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -34,6 +36,81 @@ public static class DependencyInjection
         services.AddScoped<IClientDashboardEnricher, DefaultClientDashboardEnricher>();
         services.AddScoped<ApprovalWorkflowService>();
         services.AddScoped<DatabaseInitializer>();
+
+        // 100% Dapper + DbUp Infrastructure & Product MI v2 Repositories
+        services.AddSingleton<ISqlConnectionFactory, SqlConnectionFactory>();
+        services.AddScoped<IDapperUnitOfWork, DapperUnitOfWork>();
+        services.AddSingleton<IDapperDocumentSequenceService, DapperDocumentSequenceService>();
+        services.AddSingleton<DbUpMigrationRunner>();
+        services.AddScoped<DapperApprovalEngine>();
+
+        services.AddScoped<MiCompanyRepository>();
+        services.AddScoped<MiDepartmentRepository>();
+        services.AddScoped<MiMasterValueRepository>();
+        services.AddScoped<MiCurrencyRepository>();
+        services.AddScoped<MiCurrencyRateRepository>();
+        services.AddScoped<MiMarketRepository>();
+        services.AddScoped<MiMarketHolidayRepository>();
+        services.AddScoped<MiSinvestSetupRepository>();
+
+        // Product MI v2 — Master Data Sub 2 (Bank & Counterparty)
+        services.AddScoped<MiBankCounterpartyLookupRepository>();
+        services.AddScoped<MiHoldingRepository>();
+        services.AddScoped<MiIssuerRepository>();
+        services.AddScoped<MiBankRepository>();
+        services.AddScoped<MiBankBranchRepository>();
+        services.AddScoped<MiBankInterestSetupRepository>();
+        services.AddScoped<MiCounterpartRepository>();
+        services.AddScoped<MiCounterpartCommissionRepository>();
+        services.AddScoped<MiConsigneeRepository>();
+
+        // Product MI v2 — Master Data Sub 3 (Instruments & Market Data)
+        services.AddScoped<MiInstrumentMarketLookupRepository>();
+        services.AddScoped<MiClassificationRepository>();
+        services.AddScoped<MiInstrumentTypeRepository>();
+        services.AddScoped<MiBoardRepository>();
+        services.AddScoped<MiInstrumentRepository>();
+        services.AddScoped<MiUniverseRepository>();
+        services.AddScoped<MiInstrumentSyariahRepository>();
+        services.AddScoped<MiBondRatingRepository>();
+        services.AddScoped<MiIndexRepository>();
+        services.AddScoped<MiInstrumentIndexRepository>();
+        services.AddScoped<MiBenchmarkIndexRepository>();
+        services.AddScoped<MiClosePriceRepository>();
+        services.AddScoped<MiInternalClosePriceRepository>();
+        services.AddScoped<MiRangePriceRepository>();
+        services.AddScoped<MiBondPriceRepository>();
+        services.AddScoped<MiMarketAumRepository>();
+
+        // Product MI v2 — Master Data Sub 4 (Fund & Selling Agent / APERD)
+        services.AddScoped<MiFundAgentLookupRepository>();
+        services.AddScoped<MiFundRepository>();
+        services.AddScoped<MiFundFeeRepository>();
+        services.AddScoped<MiBackLoadSetupRepository>();
+        services.AddScoped<MiFundIndexRepository>();
+        services.AddScoped<MiFundIndexSetupRepository>();
+        services.AddScoped<MiFundCashRefRepository>();
+        services.AddScoped<MiSwitchingFundRepository>();
+        services.AddScoped<MiCutOffDateAperdDscRepository>();
+        services.AddScoped<MiAgentRepository>();
+        services.AddScoped<MiAgentFeeSetupRepository>();
+        services.AddScoped<MiParentAgentMovementRepository>();
+
+        // Product MI v2 — Master Data Sub 5 (Investor/KYC, Org & AML Compliance)
+        services.AddScoped<MiClientComplianceLookupRepository>();
+        services.AddScoped<MiOfficeRepository>();
+        services.AddScoped<MiEmployeeRepository>();
+        services.AddScoped<MiSignatureRepository>();
+        services.AddScoped<MiFundClientMasterRepository>();
+        services.AddScoped<MiFundClientAperdRepository>();
+        services.AddScoped<MiFundClientDocumentRepository>();
+        services.AddScoped<MiRiskProfileScoreRepository>();
+        services.AddScoped<MiKycRiskProfileScoreRepository>();
+        services.AddScoped<MiFundRiskProfileRepository>();
+        services.AddScoped<MiRiskQuestionnaireRepository>();
+        services.AddScoped<MiBlackListNameRepository>();
+        services.AddScoped<MiHighRiskValueRepository>();
+        services.AddScoped<MiHighRiskAlertPicRepository>();
 
         services.AddDbContext<AppDbContext>((sp, options) =>
         {

@@ -4,7 +4,9 @@ import { useRouter, useRoute } from 'vue-router'
 import { useTheme } from 'vuetify'
 import { useAuthStore } from '@/stores/auth'
 import { useClientConfigStore } from '@/stores/clientConfig'
-import type { NavigationMenuItem } from '@/types/api'
+import api from '@/services/api'
+import type { ApiResponse, NavigationMenuItem } from '@/types/api'
+import type { ActiveCompanySummary } from '@/types/miCoreMaster'
 
 const router = useRouter()
 const route = useRoute()
@@ -17,6 +19,17 @@ const rail = ref(false)
 const customizerOpen = ref(false)
 const quickSearchOpen = ref(false)
 const quickSearchQuery = ref('')
+const activeCompany = ref<ActiveCompanySummary | null>(null)
+
+const loadActiveCompany = async () => {
+  if (!authStore.isAuthenticated || !clientStore.isModuleEnabled('MiCoreMaster')) return
+  try {
+    const { data } = await api.get<ApiResponse<ActiveCompanySummary>>('/mi/core/companies/active')
+    activeCompany.value = data.data
+  } catch {
+    // Fallback to client branding gracefully
+  }
+}
 
 const primarySwatches = [
   { name: 'Materio Purple', hex: '#8C57FF' },
@@ -94,7 +107,10 @@ const onKeyDown = (e: KeyboardEvent) => {
   }
 }
 
-onMounted(() => window.addEventListener('keydown', onKeyDown))
+onMounted(() => {
+  window.addEventListener('keydown', onKeyDown)
+  loadActiveCompany()
+})
 onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 </script>
 
@@ -298,12 +314,23 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
       <!-- Active Route View -->
       <router-view />
 
-      <!-- Footer -->
-      <div class="d-flex flex-wrap align-center justify-space-between mt-8 pt-2 text-caption text-medium-emphasis">
-        <div>{{ clientStore.branding.footerCopyright }}</div>
-        <div class="d-flex ga-4">
+      <!-- Footer (Clean 1-Line Active Company Footer) -->
+      <div class="d-flex flex-wrap align-center justify-space-between mt-8 pt-3 border-t text-caption text-medium-emphasis">
+        <div class="d-flex align-center ga-2">
+          <v-icon size="14" color="primary">mdi-domain</v-icon>
+          <span>
+            © 2026 <strong>{{ activeCompany?.name || clientStore.clientInfo?.clientName || 'Product MI' }}</strong>
+            <span v-if="activeCompany?.code"> ({{ activeCompany.code }})</span>
+          </span>
+          <span class="opacity-50">•</span>
+          <span>{{ clientStore.branding.logoText }}</span>
+        </div>
+        <div class="d-flex align-center ga-4">
+          <span v-if="activeCompany?.defaultCurrencyCode">
+            Base CCY: <strong>{{ activeCompany.defaultCurrencyCode }}</strong>
+          </span>
           <span>Client: <strong>{{ clientStore.clientInfo?.clientCode }}</strong></span>
-          <span>Engine: <strong>.NET 10 + Vue 3 Vuetify</strong></span>
+          <span>Engine: <strong>.NET 10 Dapper + Vue 3</strong></span>
         </div>
       </div>
     </div>

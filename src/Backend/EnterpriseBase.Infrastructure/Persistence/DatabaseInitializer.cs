@@ -131,6 +131,655 @@ public sealed class DatabaseInitializer(
                 IsSystemMenu = true,
                 RequiresApproval = true
             },
+            // MASTER DATA — SUB 1: CORE & ORGANISASI (PRODUCT MI V2)
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_COMPANIES",
+                Title = "Company",
+                SectionTitle = "MASTER DATA — CORE & ORG",
+                Icon = "mdi-domain",
+                RoutePath = "/mi/core/companies",
+                PermissionCode = Permissions.MiCoreMaster.View,
+                RequiredModule = ClientModules.MiCoreMaster,
+                SortOrder = 101,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_DEPARTMENTS",
+                Title = "Department",
+                SectionTitle = "MASTER DATA — CORE & ORG",
+                Icon = "mdi-sitemap-outline",
+                RoutePath = "/mi/core/departments",
+                PermissionCode = Permissions.MiCoreMaster.View,
+                RequiredModule = ClientModules.MiCoreMaster,
+                SortOrder = 102,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_MASTER_VALUES",
+                Title = "Master Value",
+                SectionTitle = "MASTER DATA — CORE & ORG",
+                Icon = "mdi-format-list-bulleted-type",
+                RoutePath = "/mi/core/master-values",
+                PermissionCode = Permissions.MiCoreMaster.View,
+                RequiredModule = ClientModules.MiCoreMaster,
+                SortOrder = 103,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_CURRENCIES",
+                Title = "Currency",
+                SectionTitle = "MASTER DATA — CORE & ORG",
+                Icon = "mdi-currency-usd",
+                RoutePath = "/mi/core/currencies",
+                PermissionCode = Permissions.MiCoreMaster.View,
+                RequiredModule = ClientModules.MiCoreMaster,
+                SortOrder = 104,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_CURRENCY_RATES",
+                Title = "Currency Rate",
+                SectionTitle = "MASTER DATA — CORE & ORG",
+                Icon = "mdi-chart-line",
+                RoutePath = "/mi/core/currency-rates",
+                PermissionCode = Permissions.MiCoreMaster.View,
+                RequiredModule = ClientModules.MiCoreMaster,
+                SortOrder = 105,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_MARKETS",
+                Title = "Market",
+                SectionTitle = "MASTER DATA — CORE & ORG",
+                Icon = "mdi-bank-outline",
+                RoutePath = "/mi/core/markets",
+                PermissionCode = Permissions.MiCoreMaster.View,
+                RequiredModule = ClientModules.MiCoreMaster,
+                SortOrder = 106,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_MARKET_HOLIDAYS",
+                Title = "Market Holiday",
+                SectionTitle = "MASTER DATA — CORE & ORG",
+                Icon = "mdi-calendar-remove-outline",
+                RoutePath = "/mi/core/market-holidays",
+                PermissionCode = Permissions.MiCoreMaster.View,
+                RequiredModule = ClientModules.MiCoreMaster,
+                SortOrder = 107,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_SINVEST_SETUPS",
+                Title = "S-INVEST Setup",
+                SectionTitle = "MASTER DATA — CORE & ORG",
+                Icon = "mdi-percent-box-outline",
+                RoutePath = "/mi/core/sinvest-setups",
+                PermissionCode = Permissions.MiCoreMaster.View,
+                RequiredModule = ClientModules.MiCoreMaster,
+                SortOrder = 108,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            // MASTER DATA — SUB 2: BANK & COUNTERPARTY (PRODUCT MI V2)
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_HOLDINGS",
+                Title = "Holding",
+                SectionTitle = "MASTER DATA — BANK & COUNTERPARTY",
+                Icon = "mdi-office-building-cog-outline",
+                RoutePath = "/mi/bank/holdings",
+                PermissionCode = Permissions.MiBankCounterparty.View,
+                RequiredModule = ClientModules.MiBankCounterparty,
+                SortOrder = 201,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_ISSUERS",
+                Title = "Issuer",
+                SectionTitle = "MASTER DATA — BANK & COUNTERPARTY",
+                Icon = "mdi-certificate-outline",
+                RoutePath = "/mi/bank/issuers",
+                PermissionCode = Permissions.MiBankCounterparty.View,
+                RequiredModule = ClientModules.MiBankCounterparty,
+                SortOrder = 202,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_BANKS",
+                Title = "Bank",
+                SectionTitle = "MASTER DATA — BANK & COUNTERPARTY",
+                Icon = "mdi-bank",
+                RoutePath = "/mi/bank/banks",
+                PermissionCode = Permissions.MiBankCounterparty.View,
+                RequiredModule = ClientModules.MiBankCounterparty,
+                SortOrder = 203,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_BANK_BRANCHES",
+                Title = "Bank Branch",
+                SectionTitle = "MASTER DATA — BANK & COUNTERPARTY",
+                Icon = "mdi-source-branch",
+                RoutePath = "/mi/bank/bank-branches",
+                PermissionCode = Permissions.MiBankCounterparty.View,
+                RequiredModule = ClientModules.MiBankCounterparty,
+                SortOrder = 204,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_BANK_INTEREST_SETUPS",
+                Title = "Bank Interest Setup",
+                SectionTitle = "MASTER DATA — BANK & COUNTERPARTY",
+                Icon = "mdi-percent-outline",
+                RoutePath = "/mi/bank/bank-interest-setups",
+                PermissionCode = Permissions.MiBankCounterparty.View,
+                RequiredModule = ClientModules.MiBankCounterparty,
+                SortOrder = 205,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_COUNTERPARTS",
+                Title = "Counterpart",
+                SectionTitle = "MASTER DATA — BANK & COUNTERPARTY",
+                Icon = "mdi-handshake-outline",
+                RoutePath = "/mi/bank/counterparts",
+                PermissionCode = Permissions.MiBankCounterparty.View,
+                RequiredModule = ClientModules.MiBankCounterparty,
+                SortOrder = 206,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_COUNTERPART_COMMISSIONS",
+                Title = "Counterpart Commission",
+                SectionTitle = "MASTER DATA — BANK & COUNTERPARTY",
+                Icon = "mdi-calculator-variant-outline",
+                RoutePath = "/mi/bank/counterpart-commissions",
+                PermissionCode = Permissions.MiBankCounterparty.View,
+                RequiredModule = ClientModules.MiBankCounterparty,
+                SortOrder = 207,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_CONSIGNEES",
+                Title = "Consignee",
+                SectionTitle = "MASTER DATA — BANK & COUNTERPARTY",
+                Icon = "mdi-account-cash-outline",
+                RoutePath = "/mi/bank/consignees",
+                PermissionCode = Permissions.MiBankCounterparty.View,
+                RequiredModule = ClientModules.MiBankCounterparty,
+                SortOrder = 208,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            // MASTER DATA — SUB 3: INSTRUMENTS & MARKET DATA (PRODUCT MI V2)
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_CLASSIFICATIONS",
+                Title = "Classification Setup",
+                SectionTitle = "MASTER DATA — INSTRUMENTS & MARKET",
+                Icon = "mdi-shape-outline",
+                RoutePath = "/mi/instruments/classifications",
+                PermissionCode = Permissions.MiInstrumentMarket.View,
+                RequiredModule = ClientModules.MiInstrumentMarket,
+                SortOrder = 301,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_INSTRUMENT_TYPES_BOARDS",
+                Title = "Instrument Type & Board",
+                SectionTitle = "MASTER DATA — INSTRUMENTS & MARKET",
+                Icon = "mdi-tag-multiple-outline",
+                RoutePath = "/mi/instruments/types-boards",
+                PermissionCode = Permissions.MiInstrumentMarket.View,
+                RequiredModule = ClientModules.MiInstrumentMarket,
+                SortOrder = 302,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_INSTRUMENTS",
+                Title = "Instrument",
+                SectionTitle = "MASTER DATA — INSTRUMENTS & MARKET",
+                Icon = "mdi-chart-box-outline",
+                RoutePath = "/mi/instruments/list",
+                PermissionCode = Permissions.MiInstrumentMarket.View,
+                RequiredModule = ClientModules.MiInstrumentMarket,
+                SortOrder = 303,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_INSTRUMENT_UNIVERSES",
+                Title = "Instrument Universe",
+                SectionTitle = "MASTER DATA — INSTRUMENTS & MARKET",
+                Icon = "mdi-earth-box",
+                RoutePath = "/mi/instruments/universes",
+                PermissionCode = Permissions.MiInstrumentMarket.View,
+                RequiredModule = ClientModules.MiInstrumentMarket,
+                SortOrder = 304,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_INSTRUMENT_SYARIAH",
+                Title = "Instrument Syariah",
+                SectionTitle = "MASTER DATA — INSTRUMENTS & MARKET",
+                Icon = "mdi-star-crescent",
+                RoutePath = "/mi/instruments/syariah",
+                PermissionCode = Permissions.MiInstrumentMarket.View,
+                RequiredModule = ClientModules.MiInstrumentMarket,
+                SortOrder = 305,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_BOND_RATINGS",
+                Title = "Bond Rating",
+                SectionTitle = "MASTER DATA — INSTRUMENTS & MARKET",
+                Icon = "mdi-medal-outline",
+                RoutePath = "/mi/instruments/bond-ratings",
+                PermissionCode = Permissions.MiInstrumentMarket.View,
+                RequiredModule = ClientModules.MiInstrumentMarket,
+                SortOrder = 306,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_INDICES",
+                Title = "Index & Constituents",
+                SectionTitle = "MASTER DATA — INSTRUMENTS & MARKET",
+                Icon = "mdi-chart-areaspline",
+                RoutePath = "/mi/instruments/indices",
+                PermissionCode = Permissions.MiInstrumentMarket.View,
+                RequiredModule = ClientModules.MiInstrumentMarket,
+                SortOrder = 307,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_BENCHMARK_INDICES",
+                Title = "Benchmark Index",
+                SectionTitle = "MASTER DATA — INSTRUMENTS & MARKET",
+                Icon = "mdi-trending-up",
+                RoutePath = "/mi/instruments/benchmark-indices",
+                PermissionCode = Permissions.MiInstrumentMarket.View,
+                RequiredModule = ClientModules.MiInstrumentMarket,
+                SortOrder = 308,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_CLOSE_PRICES",
+                Title = "Close Price & Valuation",
+                SectionTitle = "MASTER DATA — INSTRUMENTS & MARKET",
+                Icon = "mdi-cash-fast",
+                RoutePath = "/mi/instruments/close-prices",
+                PermissionCode = Permissions.MiInstrumentMarket.View,
+                RequiredModule = ClientModules.MiInstrumentMarket,
+                SortOrder = 309,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_MARKET_AUM",
+                Title = "Market AUM",
+                SectionTitle = "MASTER DATA — INSTRUMENTS & MARKET",
+                Icon = "mdi-finance",
+                RoutePath = "/mi/instruments/aum",
+                PermissionCode = Permissions.MiInstrumentMarket.View,
+                RequiredModule = ClientModules.MiInstrumentMarket,
+                SortOrder = 310,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_FUNDS",
+                Title = "Fund",
+                SectionTitle = "MASTER DATA — FUND & AGENT",
+                Icon = "mdi-briefcase-outline",
+                RoutePath = "/mi/fund/funds",
+                PermissionCode = Permissions.MiFundAgent.View,
+                RequiredModule = ClientModules.MiFundAgent,
+                SortOrder = 401,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_FUND_FEES",
+                Title = "Fund Fee & BackLoad",
+                SectionTitle = "MASTER DATA — FUND & AGENT",
+                Icon = "mdi-percent-box-outline",
+                RoutePath = "/mi/fund/fees",
+                PermissionCode = Permissions.MiFundAgent.View,
+                RequiredModule = ClientModules.MiFundAgent,
+                SortOrder = 402,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_FUND_INDICES",
+                Title = "Fund Index & Benchmark",
+                SectionTitle = "MASTER DATA — FUND & AGENT",
+                Icon = "mdi-chart-timeline-variant",
+                RoutePath = "/mi/fund/indices",
+                PermissionCode = Permissions.MiFundAgent.View,
+                RequiredModule = ClientModules.MiFundAgent,
+                SortOrder = 403,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_FUND_CASH_REFS",
+                Title = "Fund Cash Reference",
+                SectionTitle = "MASTER DATA — FUND & AGENT",
+                Icon = "mdi-bank-transfer",
+                RoutePath = "/mi/fund/cash-refs",
+                PermissionCode = Permissions.MiFundAgent.View,
+                RequiredModule = ClientModules.MiFundAgent,
+                SortOrder = 404,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_SWITCHING_CUTOFF",
+                Title = "Switching & APERD Cut-Off",
+                SectionTitle = "MASTER DATA — FUND & AGENT",
+                Icon = "mdi-swap-horizontal-circle-outline",
+                RoutePath = "/mi/fund/switching-cutoff",
+                PermissionCode = Permissions.MiFundAgent.View,
+                RequiredModule = ClientModules.MiFundAgent,
+                SortOrder = 405,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_AGENTS",
+                Title = "Selling Agent (APERD)",
+                SectionTitle = "MASTER DATA — FUND & AGENT",
+                Icon = "mdi-account-tie-outline",
+                RoutePath = "/mi/fund/agents",
+                PermissionCode = Permissions.MiFundAgent.View,
+                RequiredModule = ClientModules.MiFundAgent,
+                SortOrder = 406,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_AGENT_FEES",
+                Title = "Agent Fee Setup",
+                SectionTitle = "MASTER DATA — FUND & AGENT",
+                Icon = "mdi-cash-sync",
+                RoutePath = "/mi/fund/agent-fees",
+                PermissionCode = Permissions.MiFundAgent.View,
+                RequiredModule = ClientModules.MiFundAgent,
+                SortOrder = 407,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_PARENT_AGENT_MOVEMENTS",
+                Title = "Parent Agent Movement",
+                SectionTitle = "MASTER DATA — FUND & AGENT",
+                Icon = "mdi-file-tree",
+                RoutePath = "/mi/fund/agent-movements",
+                PermissionCode = Permissions.MiFundAgent.View,
+                RequiredModule = ClientModules.MiFundAgent,
+                SortOrder = 408,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            // MASTER DATA — SUB 5: INVESTOR/KYC, ADDITIONAL ORG & AML/RISK (PRODUCT MI V2)
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_OFFICES",
+                Title = "Office & Branch",
+                SectionTitle = "MASTER DATA — INVESTOR, ORG & AML",
+                Icon = "mdi-office-building-marker-outline",
+                RoutePath = "/mi/compliance/offices",
+                PermissionCode = Permissions.MiClientCompliance.View,
+                RequiredModule = ClientModules.MiClientCompliance,
+                SortOrder = 501,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_EMPLOYEES",
+                Title = "Employee & Officer",
+                SectionTitle = "MASTER DATA — INVESTOR, ORG & AML",
+                Icon = "mdi-badge-account-horizontal-outline",
+                RoutePath = "/mi/compliance/employees",
+                PermissionCode = Permissions.MiClientCompliance.View,
+                RequiredModule = ClientModules.MiClientCompliance,
+                SortOrder = 502,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_SIGNATURES",
+                Title = "Authorized Signature",
+                SectionTitle = "MASTER DATA — INVESTOR, ORG & AML",
+                Icon = "mdi-draw-pen",
+                RoutePath = "/mi/compliance/signatures",
+                PermissionCode = Permissions.MiClientCompliance.View,
+                RequiredModule = ClientModules.MiClientCompliance,
+                SortOrder = 503,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_FUND_CLIENTS",
+                Title = "Investor Master (Direct KYC)",
+                SectionTitle = "MASTER DATA — INVESTOR, ORG & AML",
+                Icon = "mdi-account-details-outline",
+                RoutePath = "/mi/compliance/fund-clients",
+                PermissionCode = Permissions.MiClientCompliance.View,
+                RequiredModule = ClientModules.MiClientCompliance,
+                SortOrder = 504,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_FUND_CLIENT_APERDS",
+                Title = "APERD Investor (KYC)",
+                SectionTitle = "MASTER DATA — INVESTOR, ORG & AML",
+                Icon = "mdi-account-multiple-check-outline",
+                RoutePath = "/mi/compliance/fund-client-aperds",
+                PermissionCode = Permissions.MiClientCompliance.View,
+                RequiredModule = ClientModules.MiClientCompliance,
+                SortOrder = 505,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_FUND_CLIENT_DOCUMENTS",
+                Title = "Investor KYC Document",
+                SectionTitle = "MASTER DATA — INVESTOR, ORG & AML",
+                Icon = "mdi-file-document-check-outline",
+                RoutePath = "/mi/compliance/fund-client-documents",
+                PermissionCode = Permissions.MiClientCompliance.View,
+                RequiredModule = ClientModules.MiClientCompliance,
+                SortOrder = 506,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_RISK_SCORES",
+                Title = "Risk Profile & Scoring",
+                SectionTitle = "MASTER DATA — INVESTOR, ORG & AML",
+                Icon = "mdi-gauge",
+                RoutePath = "/mi/compliance/risk-scores",
+                PermissionCode = Permissions.MiClientCompliance.View,
+                RequiredModule = ClientModules.MiClientCompliance,
+                SortOrder = 507,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_RISK_QUESTIONNAIRES",
+                Title = "Risk Questionnaire",
+                SectionTitle = "MASTER DATA — INVESTOR, ORG & AML",
+                Icon = "mdi-clipboard-list-outline",
+                RoutePath = "/mi/compliance/risk-questionnaires",
+                PermissionCode = Permissions.MiClientCompliance.View,
+                RequiredModule = ClientModules.MiClientCompliance,
+                SortOrder = 508,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Code = "MI_AML_WATCHLIST",
+                Title = "AML Watchlist & High-Risk",
+                SectionTitle = "MASTER DATA — INVESTOR, ORG & AML",
+                Icon = "mdi-shield-alert-outline",
+                RoutePath = "/mi/compliance/aml-watchlist",
+                PermissionCode = Permissions.MiClientCompliance.View,
+                RequiredModule = ClientModules.MiClientCompliance,
+                SortOrder = 509,
+                IsVisible = true,
+                IsSystemMenu = true,
+                RequiresApproval = true
+            },
             new()
             {
                 Id = Guid.NewGuid(),
@@ -295,7 +944,21 @@ public sealed class DatabaseInitializer(
             Permissions.PurchaseRequests.View, Permissions.PurchaseRequests.Create, Permissions.PurchaseRequests.Edit,
             Permissions.PurchaseRequests.Delete, Permissions.PurchaseRequests.Submit, Permissions.PurchaseRequests.Void,
             Permissions.AuditLogs.View,
-            Permissions.ClientConfig.View
+            Permissions.ClientConfig.View,
+            Permissions.MiCoreMaster.View, Permissions.MiCoreMaster.Create, Permissions.MiCoreMaster.Edit,
+            Permissions.MiCoreMaster.Delete, Permissions.MiCoreMaster.Submit, Permissions.MiCoreMaster.Void,
+            Permissions.MiCoreMaster.Manage,
+            Permissions.MiBankCounterparty.View, Permissions.MiBankCounterparty.Create, Permissions.MiBankCounterparty.Edit,
+            Permissions.MiBankCounterparty.Delete, Permissions.MiBankCounterparty.Submit, Permissions.MiBankCounterparty.Void,
+            Permissions.MiInstrumentMarket.View, Permissions.MiInstrumentMarket.Create, Permissions.MiInstrumentMarket.Edit,
+            Permissions.MiInstrumentMarket.Delete, Permissions.MiInstrumentMarket.Submit, Permissions.MiInstrumentMarket.Void,
+            Permissions.MiInstrumentMarket.Manage,
+            Permissions.MiFundAgent.View, Permissions.MiFundAgent.Create, Permissions.MiFundAgent.Edit,
+            Permissions.MiFundAgent.Delete, Permissions.MiFundAgent.Submit, Permissions.MiFundAgent.Void,
+            Permissions.MiFundAgent.Manage,
+            Permissions.MiClientCompliance.View, Permissions.MiClientCompliance.Create, Permissions.MiClientCompliance.Edit,
+            Permissions.MiClientCompliance.Delete, Permissions.MiClientCompliance.Submit, Permissions.MiClientCompliance.Void,
+            Permissions.MiClientCompliance.Manage
         };
         var existingAdminPermIds = adminRole.RolePermissions.Select(rp => rp.PermissionId).ToHashSet();
         foreach (var perm in allPermissions.Where(p => adminPermCodes.Contains(p.Code) && !existingAdminPermIds.Contains(p.Id)))
@@ -303,20 +966,42 @@ public sealed class DatabaseInitializer(
 
         var adminMenuCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "DASHBOARD", "APPROVAL_INBOX", "PURCHASE_REQUESTS", "USERS", "ROLES", "AUDIT_LOGS", "CLIENT_PROFILE"
+            "DASHBOARD", "APPROVAL_INBOX", "PURCHASE_REQUESTS", "USERS", "ROLES", "AUDIT_LOGS", "CLIENT_PROFILE",
+            "MI_COMPANIES", "MI_DEPARTMENTS", "MI_MASTER_VALUES", "MI_CURRENCIES",
+            "MI_CURRENCY_RATES", "MI_MARKETS", "MI_MARKET_HOLIDAYS", "MI_SINVEST_SETUPS",
+            "MI_HOLDINGS", "MI_ISSUERS", "MI_BANKS", "MI_BANK_BRANCHES",
+            "MI_BANK_INTEREST_SETUPS", "MI_COUNTERPARTS", "MI_COUNTERPART_COMMISSIONS", "MI_CONSIGNEES",
+            "MI_CLASSIFICATIONS", "MI_INSTRUMENT_TYPES_BOARDS", "MI_INSTRUMENTS", "MI_INSTRUMENT_UNIVERSES",
+            "MI_INSTRUMENT_SYARIAH", "MI_BOND_RATINGS", "MI_INDICES", "MI_BENCHMARK_INDICES",
+            "MI_CLOSE_PRICES", "MI_MARKET_AUM",
+            "MI_FUNDS", "MI_FUND_FEES", "MI_FUND_INDICES", "MI_FUND_CASH_REFS",
+            "MI_SWITCHING_CUTOFF", "MI_AGENTS", "MI_AGENT_FEES", "MI_PARENT_AGENT_MOVEMENTS",
+            "MI_OFFICES", "MI_EMPLOYEES", "MI_SIGNATURES", "MI_FUND_CLIENTS",
+            "MI_FUND_CLIENT_APERDS", "MI_FUND_CLIENT_DOCUMENTS", "MI_RISK_SCORES",
+            "MI_RISK_QUESTIONNAIRES", "MI_AML_WATCHLIST"
         };
         var existingAdminMenuIds = adminRole.RoleMenus.Select(rm => rm.MenuId).ToHashSet();
         foreach (var menu in menus.Where(m => adminMenuCodes.Contains(m.Code) && !existingAdminMenuIds.Contains(m.Id)))
             dbContext.RoleMenus.Add(new RoleMenu { RoleId = adminRole.Id, MenuId = menu.Id });
 
-        // Ensure Staff has dashboard + purchase request create/submit + inbox view
+        // Ensure Staff has dashboard + purchase request + MI Core, Bank & Instrument Master draft/submit + inbox view
         var staffPermCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             Permissions.Dashboard.View,
             Permissions.Users.View,
             Permissions.Approvals.ViewInbox,
             Permissions.PurchaseRequests.View, Permissions.PurchaseRequests.Create,
-            Permissions.PurchaseRequests.Edit, Permissions.PurchaseRequests.Delete, Permissions.PurchaseRequests.Submit
+            Permissions.PurchaseRequests.Edit, Permissions.PurchaseRequests.Delete, Permissions.PurchaseRequests.Submit,
+            Permissions.MiCoreMaster.View, Permissions.MiCoreMaster.Create,
+            Permissions.MiCoreMaster.Edit, Permissions.MiCoreMaster.Delete, Permissions.MiCoreMaster.Submit,
+            Permissions.MiBankCounterparty.View, Permissions.MiBankCounterparty.Create,
+            Permissions.MiBankCounterparty.Edit, Permissions.MiBankCounterparty.Delete, Permissions.MiBankCounterparty.Submit,
+            Permissions.MiInstrumentMarket.View, Permissions.MiInstrumentMarket.Create,
+            Permissions.MiInstrumentMarket.Edit, Permissions.MiInstrumentMarket.Delete, Permissions.MiInstrumentMarket.Submit,
+            Permissions.MiFundAgent.View, Permissions.MiFundAgent.Create,
+            Permissions.MiFundAgent.Edit, Permissions.MiFundAgent.Delete, Permissions.MiFundAgent.Submit,
+            Permissions.MiClientCompliance.View, Permissions.MiClientCompliance.Create,
+            Permissions.MiClientCompliance.Edit, Permissions.MiClientCompliance.Delete, Permissions.MiClientCompliance.Submit
         };
         var existingStaffPermIds = staffRole.RolePermissions.Select(rp => rp.PermissionId).ToHashSet();
         foreach (var perm in allPermissions.Where(p => staffPermCodes.Contains(p.Code) && !existingStaffPermIds.Contains(p.Id)))
@@ -324,7 +1009,19 @@ public sealed class DatabaseInitializer(
 
         var staffMenuCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "DASHBOARD", "APPROVAL_INBOX", "PURCHASE_REQUESTS", "USERS"
+            "DASHBOARD", "APPROVAL_INBOX", "PURCHASE_REQUESTS", "USERS",
+            "MI_COMPANIES", "MI_DEPARTMENTS", "MI_MASTER_VALUES", "MI_CURRENCIES",
+            "MI_CURRENCY_RATES", "MI_MARKETS", "MI_MARKET_HOLIDAYS", "MI_SINVEST_SETUPS",
+            "MI_HOLDINGS", "MI_ISSUERS", "MI_BANKS", "MI_BANK_BRANCHES",
+            "MI_BANK_INTEREST_SETUPS", "MI_COUNTERPARTS", "MI_COUNTERPART_COMMISSIONS", "MI_CONSIGNEES",
+            "MI_CLASSIFICATIONS", "MI_INSTRUMENT_TYPES_BOARDS", "MI_INSTRUMENTS", "MI_INSTRUMENT_UNIVERSES",
+            "MI_INSTRUMENT_SYARIAH", "MI_BOND_RATINGS", "MI_INDICES", "MI_BENCHMARK_INDICES",
+            "MI_CLOSE_PRICES", "MI_MARKET_AUM",
+            "MI_FUNDS", "MI_FUND_FEES", "MI_FUND_INDICES", "MI_FUND_CASH_REFS",
+            "MI_SWITCHING_CUTOFF", "MI_AGENTS", "MI_AGENT_FEES", "MI_PARENT_AGENT_MOVEMENTS",
+            "MI_OFFICES", "MI_EMPLOYEES", "MI_SIGNATURES", "MI_FUND_CLIENTS",
+            "MI_FUND_CLIENT_APERDS", "MI_FUND_CLIENT_DOCUMENTS", "MI_RISK_SCORES",
+            "MI_RISK_QUESTIONNAIRES", "MI_AML_WATCHLIST"
         };
         var existingStaffMenuIds = staffRole.RoleMenus.Select(rm => rm.MenuId).ToHashSet();
         foreach (var menu in menus.Where(m => staffMenuCodes.Contains(m.Code) && !existingStaffMenuIds.Contains(m.Id)))
@@ -401,6 +1098,49 @@ public sealed class DatabaseInitializer(
         Dictionary<string, AppRole> roles,
         CancellationToken ct)
     {
+        // Seed default 1-step full approval rules for all MI Master menus (Admin / SuperAdmin approver)
+        string[] miCoreMenuCodes =
+        [
+            "MI_COMPANIES", "MI_DEPARTMENTS", "MI_MASTER_VALUES", "MI_CURRENCIES",
+            "MI_CURRENCY_RATES", "MI_MARKETS", "MI_MARKET_HOLIDAYS", "MI_SINVEST_SETUPS",
+            "MI_HOLDINGS", "MI_ISSUERS", "MI_BANKS", "MI_BANK_BRANCHES",
+            "MI_BANK_INTEREST_SETUPS", "MI_COUNTERPARTS", "MI_COUNTERPART_COMMISSIONS", "MI_CONSIGNEES",
+            "MI_CLASSIFICATIONS", "MI_INSTRUMENT_TYPES_BOARDS", "MI_INSTRUMENTS", "MI_INSTRUMENT_UNIVERSES",
+            "MI_INSTRUMENT_SYARIAH", "MI_BOND_RATINGS", "MI_INDICES", "MI_BENCHMARK_INDICES",
+            "MI_CLOSE_PRICES", "MI_MARKET_AUM",
+            "MI_FUNDS", "MI_FUND_FEES", "MI_FUND_INDICES", "MI_FUND_CASH_REFS",
+            "MI_SWITCHING_CUTOFF", "MI_AGENTS", "MI_AGENT_FEES", "MI_PARENT_AGENT_MOVEMENTS",
+            "MI_OFFICES", "MI_EMPLOYEES", "MI_SIGNATURES", "MI_FUND_CLIENTS",
+            "MI_FUND_CLIENT_APERDS", "MI_FUND_CLIENT_DOCUMENTS", "MI_RISK_SCORES",
+            "MI_RISK_QUESTIONNAIRES", "MI_AML_WATCHLIST"
+        ];
+        var miMenusAddedSteps = 0;
+        foreach (var code in miCoreMenuCodes)
+        {
+            var miMenu = menus.FirstOrDefault(m => m.Code == code);
+            if (miMenu is null) continue;
+            var miHasSteps = await dbContext.MenuApprovalSteps.AnyAsync(s => s.MenuId == miMenu.Id, ct);
+            if (!miHasSteps)
+            {
+                miMenu.RequiresApproval = true;
+                dbContext.MenuApprovalSteps.Add(new MenuApprovalStep
+                {
+                    Id = Guid.NewGuid(),
+                    MenuId = miMenu.Id,
+                    StepOrder = 1,
+                    StepName = "Operations Checker Approval",
+                    ApproverRoleId = roles["ADMIN"].Id,
+                    IsMandatory = true
+                });
+                miMenusAddedSteps++;
+            }
+        }
+        if (miMenusAddedSteps > 0)
+        {
+            await dbContext.SaveChangesAsync(ct);
+            logger.LogInformation("Seeded default approval rules on {Count} MI Core Master menus.", miMenusAddedSteps);
+        }
+
         var prMenu = menus.FirstOrDefault(m => m.Code == "PURCHASE_REQUESTS");
         if (prMenu is null) return;
 

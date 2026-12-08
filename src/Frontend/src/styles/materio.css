@@ -99,3 +99,56 @@ body,
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Product MI v2 — Sticky Modal Shell & Master Data Polish */
+.mi-modal-card {
+  display: flex !important;
+  flex-direction: column !important;
+  max-height: 88vh !important;
+  overflow: hidden !important;
+  border-radius: 12px !important;
+}
+
+.mi-modal-header {
+  flex: 0 0 auto;
+  padding: 18px 24px;
+  border-bottom: 1px solid rgba(var(--v-border-color), 0.14);
+  background: rgb(var(--v-theme-surface));
+}
+
+.mi-modal-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+
+.mi-modal-footer {
+  flex: 0 0 auto;
+  padding: 14px 24px;
+  border-top: 1px solid rgba(var(--v-border-color), 0.14);
+  background: rgba(var(--v-theme-on-surface), 0.02);
+}
+
+.mi-section-box {
+  border: 1px solid rgba(var(--v-border-color), 0.14);
+  border-radius: 10px;
+  padding: 16px;
+  background: rgba(var(--v-theme-surface), 0.6);
+}
+
+.mi-req-star {
+  color: rgb(var(--v-theme-error));
+  font-weight: 700;
+  margin-left: 2px;
+}
+
+.mi-bulk-bar {
+  background: rgba(var(--v-theme-primary), 0.08);
+  border: 1px solid rgba(var(--v-theme-primary), 0.25);
+  border-radius: 10px;
+  padding: 10px 16px;
+}
+
+.mi-mono {
+  font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
+}
