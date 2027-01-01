@@ -24,6 +24,7 @@ public sealed record HrisDataScopeContext(
 /// </summary>
 public sealed class HrisScopeService(ICurrentUserService currentUser)
 {
+    public bool HasPermission(string permissionCode) => currentUser.HasPermission(permissionCode);
     private static readonly Dictionary<string, int> ScopePrecedence = new(StringComparer.OrdinalIgnoreCase)
     {
         [RoleDataScopes.SelfOnly] = 1,

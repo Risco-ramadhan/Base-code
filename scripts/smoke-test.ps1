@@ -70,6 +70,21 @@ if (-not $otPol.success -or $otPol.data.Count -lt 2) { throw "HRIS overtime poli
 $devices = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/attendance/devices" -Headers $headers
 if (-not $devices.success -or $devices.data.Count -lt 1) { throw "HRIS devices failed" }
 
+Write-Host "6b. Verifying HRIS Phase 3 Payroll endpoints..."
+$payComps = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/payroll/components" -Headers $headers
+if (-not $payComps.success -or $payComps.data.Count -lt 15) { throw "HRIS payroll components failed" }
+$payRules = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/payroll/statutory-rules" -Headers $headers
+if (-not $payRules.success -or $payRules.data.Count -lt 4) { throw "HRIS statutory rules failed" }
+$payPeriods = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/payroll/periods" -Headers $headers
+if (-not $payPeriods.success -or $payPeriods.data.Count -lt 1) { throw "HRIS payroll periods failed" }
+$payRuns = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/payroll/runs" -Headers $headers
+if (-not $payRuns.success) { throw "HRIS payroll runs failed" }
+$simBody = @{ fixedWage = 15000000; variableTaxableEarnings = 0; ptkpStatus = "K/1"; taxCalculationMethod = "GrossUp"; jkkRiskGroup = 1; isFinalTaxPeriod = $false } | ConvertTo-Json
+$sim = Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/v1/hris/payroll/statutory-rules/simulate-pph21" -Headers $headers -ContentType "application/json" -Body $simBody
+if (-not $sim.success -or $sim.data.pph21Amount -ne $sim.data.taxAllowanceGrossUp) { throw "HRIS PPh21 Gross-Up simulator mismatch" }
+$mySlips = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/payroll/my-payslips" -Headers $headers
+if (-not $mySlips.success) { throw "HRIS ESS my-payslips failed" }
+
 $audits = Invoke-RestMethod -Uri "$BaseUrl/api/v1/audit-logs?page=1&pageSize=10" -Headers $headers
 if ($audits.data.totalCount -lt 1) { throw "Audit Trail did not record login event" }
 

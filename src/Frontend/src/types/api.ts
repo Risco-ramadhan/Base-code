@@ -898,3 +898,293 @@ export interface OvertimeRequestItem {
   statusRemarks?: string | null
   canCurrentUserApprove: boolean
 }
+
+// =============================================================================
+// HRIS Phase 3 Flexible Payroll & Indonesia Statutory Compliance Types
+// =============================================================================
+export interface SalaryComponentItem {
+  id: string
+  code: string
+  name: string
+  componentType: 'Earning' | 'Deduction' | 'EmployerContribution' | 'BenefitInKind' | string
+  calculationType: 'FixedAmount' | 'PercentageOfBase' | 'Formula' | 'SystemAuto' | string
+  formulaExpression?: string | null
+  isFixedWage: boolean
+  isTaxablePph21: boolean
+  taxIncomeCategory: 'Regular' | 'Irregular' | string
+  isBpjsBase: boolean
+  isProrated: boolean
+  glAccountDebit?: string | null
+  glAccountCredit?: string | null
+  sortOrder: number
+  isSystemComponent: boolean
+  isActive: boolean
+}
+
+export interface FormulaPreviewResult {
+  isValid: boolean
+  result: number
+  errorMessage?: string | null
+  availableVariables: string[]
+}
+
+export interface StatutoryRuleVersionItem {
+  id: string
+  countryCode: string
+  ruleCategory: string
+  versionCode: string
+  effectiveFrom: string
+  effectiveTo?: string | null
+  configJson: string
+  description?: string | null
+  isActive: boolean
+}
+
+export interface Pph21SimulationResult {
+  terCategory: string
+  terRatePercent: number
+  bpjsKesEmployee: number
+  bpjsJhtEmployee: number
+  bpjsJpEmployee: number
+  bpjsKesEmployer: number
+  bpjsJkkEmployer: number
+  bpjsJkmEmployer: number
+  bpjsJhtEmployer: number
+  bpjsJpEmployer: number
+  taxAllowanceGrossUp: number
+  taxableGross: number
+  pph21Amount: number
+  estimatedNetPay: number
+  calculationSummary: string
+}
+
+export interface EmployeeCompensationSummary {
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  orgUnitName?: string | null
+  jobPositionTitle?: string | null
+  ptkpStatus?: string | null
+  currentCompensationId?: string | null
+  effectiveFrom?: string | null
+  taxCalculationMethod: string
+  jkkRiskGroup: number
+  basicSalary: number
+  fixedAllowances: number
+  totalFixedWage: number
+  participatesBpjsKesehatan: boolean
+  participatesBpjsJht: boolean
+  participatesBpjsJp: boolean
+}
+
+export interface EmployeeCompensationLineItem {
+  salaryComponentId: string
+  componentCode: string
+  componentName: string
+  componentType: string
+  isFixedWage: boolean
+  amount: number
+  customFormulaOverride?: string | null
+}
+
+export interface EmployeeCompensationDetail {
+  id: string
+  employeeId: string
+  effectiveFrom: string
+  effectiveTo?: string | null
+  changeReason: string
+  taxCalculationMethod: string
+  isNpwpRegistered: boolean
+  jkkRiskGroup: number
+  participatesBpjsKesehatan: boolean
+  participatesBpjsJht: boolean
+  participatesBpjsJp: boolean
+  currency: string
+  notes?: string | null
+  isCurrent: boolean
+  lines: EmployeeCompensationLineItem[]
+}
+
+export interface RecurringAdjustmentItem {
+  id: string
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  salaryComponentId: string
+  componentCode: string
+  componentName: string
+  componentType: string
+  amount: number
+  startYearMonth: string
+  endYearMonth?: string | null
+  remainingInstallments?: number | null
+  notes?: string | null
+  isActive: boolean
+}
+
+export interface PayrollPeriodItem {
+  id: string
+  code: string
+  name: string
+  year: number
+  month: number
+  attendanceStartDate: string
+  attendanceEndDate: string
+  payDate: string
+  isClosed: boolean
+}
+
+export interface PayrollRunItem {
+  id: string
+  documentNumber: string
+  payrollPeriodId: string
+  periodCode: string
+  periodName: string
+  payDate: string
+  legalEntityId?: string | null
+  legalEntityName?: string | null
+  runType: string
+  runStatus: string
+  employeeCount: number
+  totalGrossEarnings: number
+  totalDeductions: number
+  totalPph21: number
+  totalEmployerContributions: number
+  totalNetPay: number
+  calculatedAtUtc?: string | null
+  lockedAtUtc?: string | null
+  lockedBy?: string | null
+  notes?: string | null
+  approvalStatus: ApprovalStatus
+  currentStepOrder: number
+  totalSteps: number
+  approvalInstanceId?: string | null
+  statusRemarks?: string | null
+  canCurrentUserApprove: boolean
+}
+
+export interface PayrollRunItemLine {
+  id: string
+  componentCode: string
+  componentName: string
+  componentType: string
+  amount: number
+  isTaxablePph21: boolean
+  glAccountDebit?: string | null
+  glAccountCredit?: string | null
+  formulaNote?: string | null
+}
+
+export interface PayrollEmployeePayslip {
+  id: string
+  payrollRunId: string
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  legalEntityName?: string | null
+  orgUnitName?: string | null
+  costCenterCode?: string | null
+  jobPositionTitle?: string | null
+  ptkpStatus: string
+  taxId?: string | null
+  bankName?: string | null
+  bankAccountNumber?: string | null
+  bankAccountHolder?: string | null
+  taxCalculationMethod: string
+  terCategory: string
+  terRatePercent: number
+  prorateFactor: number
+  attendanceDays: number
+  absentDays: number
+  unpaidLeaveDays: number
+  lateMinutes: number
+  overtimeIndexUnits: number
+  overtimeMealCount: number
+  retroDeltaCount: number
+  basicSalary: number
+  fixedAllowances: number
+  variableEarnings: number
+  overtimePay: number
+  retroPay: number
+  taxAllowanceGrossUp: number
+  grossEarnings: number
+  bpjsKesEmployee: number
+  bpjsJhtEmployee: number
+  bpjsJpEmployee: number
+  pph21Amount: number
+  otherDeductions: number
+  totalDeductions: number
+  bpjsKesEmployer: number
+  bpjsJkkEmployer: number
+  bpjsJkmEmployer: number
+  bpjsJhtEmployer: number
+  bpjsJpEmployer: number
+  totalEmployerContributions: number
+  netPay: number
+  ytdGrossBefore: number
+  ytdPph21Before: number
+  calculationTraceJson?: string | null
+  lines: PayrollRunItemLine[]
+}
+
+export interface AdHocPayrollInput {
+  id: string
+  payrollRunId: string
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  salaryComponentId: string
+  componentCode: string
+  componentName: string
+  componentType: string
+  amount: number
+  notes?: string | null
+}
+
+export interface PayrollGlJournalLine {
+  id: string
+  legalEntityId?: string | null
+  costCenterCode?: string | null
+  accountCode: string
+  accountName: string
+  entryType: string
+  amount: number
+  description?: string | null
+}
+
+export interface PayrollRunDetail {
+  run: PayrollRunItem
+  items: PayrollEmployeePayslip[]
+  adHocInputs: AdHocPayrollInput[]
+  glLines: PayrollGlJournalLine[]
+  glTotalDebit: number
+  glTotalCredit: number
+  isGlBalanced: boolean
+  unlockedAttendanceCount?: number
+  unappliedRetroDeltaCount?: number
+  previousRunNetPay?: number | null
+  netPayVariancePercent?: number | null
+}
+
+export interface MyPayslipSummary {
+  runId: string
+  itemId: string
+  periodCode: string
+  periodName: string
+  runType: string
+  payDate: string
+  grossEarnings: number
+  totalDeductions: number
+  pph21Amount: number
+  netPay: number
+}
+
+export interface BankExportTemplateItem {
+  id: string
+  code: string
+  bankName: string
+  delimiter: string
+  includeHeader: boolean
+  columnsConfigJson: string
+  isDefault: boolean
+}

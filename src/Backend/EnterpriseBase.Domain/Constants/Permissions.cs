@@ -11,6 +11,7 @@ public static class ClientModules
     public const string PurchaseRequests = "PurchaseRequests";
     public const string HrisCore = "HrisCore";
     public const string HrisTime = "HrisTime";
+    public const string HrisPayroll = "HrisPayroll";
 }
 
 public static class RoleDataScopes
@@ -128,6 +129,20 @@ public static class Permissions
         public const string OvertimeManagePolicies = "Hris.Overtime.ManagePolicies";
     }
 
+    public static class HrisPayroll
+    {
+        public const string View = "Hris.Payroll.View";
+        public const string ManageComponents = "Hris.Payroll.ManageComponents";
+        public const string ManageStatutory = "Hris.Payroll.ManageStatutory";
+        public const string ManageCompensation = "Hris.Payroll.ManageCompensation";
+        public const string ProcessRun = "Hris.Payroll.ProcessRun";
+        public const string SubmitRun = "Hris.Payroll.SubmitRun";
+        public const string LockRun = "Hris.Payroll.LockRun";
+        public const string VoidRun = "Hris.Payroll.VoidRun";
+        public const string ExportDisbursement = "Hris.Payroll.ExportDisbursement";
+        public const string ViewOwnPayslip = "Hris.Payroll.ViewOwnPayslip";
+    }
+
     public static class AuditLogs
     {
         public const string View = "System.AuditLogs.View";
@@ -193,6 +208,17 @@ public static class Permissions
         new(HrisTime.OvertimeView, "HRIS Overtime", "View Overtime Requests", "View SPL overtime requests and calculated PP 35/2021 index units", ClientModules.HrisTime),
         new(HrisTime.OvertimeRequest, "HRIS Overtime", "Submit Overtime Requests", "Create and submit overtime (SPL) requests for approval", ClientModules.HrisTime),
         new(HrisTime.OvertimeManagePolicies, "HRIS Overtime", "Manage Overtime Policies", "Configure PP 35/2021 or custom overtime multiplier policies", ClientModules.HrisTime),
+
+        new(HrisPayroll.View, "HRIS Payroll", "View Payroll Runs", "View payroll periods, run summaries, and totals within role data scope", ClientModules.HrisPayroll),
+        new(HrisPayroll.ManageComponents, "HRIS Payroll", "Manage Salary Components", "Configure earnings, deductions, safe formulas, and GL COA account mappings", ClientModules.HrisPayroll),
+        new(HrisPayroll.ManageStatutory, "HRIS Payroll", "Manage Statutory Tax & BPJS Rules", "Maintain effective-dated PPh 21 TER, Pasal 17, PTKP, and BPJS rate tables", ClientModules.HrisPayroll),
+        new(HrisPayroll.ManageCompensation, "HRIS Payroll", "Manage Employee Compensation", "View and update effective-dated employee salary structures and recurring adjustments", ClientModules.HrisPayroll),
+        new(HrisPayroll.ProcessRun, "HRIS Payroll", "Calculate Payroll Runs", "Create payroll runs, execute calculations, and add ad-hoc payroll adjustments", ClientModules.HrisPayroll),
+        new(HrisPayroll.SubmitRun, "HRIS Payroll", "Submit Payroll for Approval", "Submit calculated payroll runs into the approval workflow", ClientModules.HrisPayroll),
+        new(HrisPayroll.LockRun, "HRIS Payroll", "Lock & Mark Paid", "Finalize and immutably lock approved payroll runs and consume attendance deltas", ClientModules.HrisPayroll),
+        new(HrisPayroll.VoidRun, "HRIS Payroll", "Void Payroll Runs", "Void payroll runs with reason and release consumed attendance deltas", ClientModules.HrisPayroll),
+        new(HrisPayroll.ExportDisbursement, "HRIS Payroll", "Export Bank, Tax & GL Files", "Export bank mass-transfer CSV, GL journal CSV, and Coretax/e-Bupot files", ClientModules.HrisPayroll),
+        new(HrisPayroll.ViewOwnPayslip, "HRIS Payroll", "View Own Payslips (ESS)", "View and print own locked/paid monthly payslips", ClientModules.HrisPayroll),
 
         new(AuditLogs.View, "Audit Trail", "View Audit Logs", "Inspect entity change history and diffs", ClientModules.AuditTrail),
 

@@ -92,6 +92,30 @@ const router = createRouter({
           meta: { title: 'Devices & Sync', permission: 'Hris.Time.ManageDevices', module: 'HrisTime' },
         },
         {
+          path: 'hris/payroll/runs',
+          name: 'hris-payroll-runs',
+          component: resolveClientView('PayrollRunsView.vue', () => import('@/views/hris/PayrollRunsView.vue')),
+          meta: { title: 'Payroll Runs', permission: 'Hris.Payroll.View', module: 'HrisPayroll' },
+        },
+        {
+          path: 'hris/payroll/compensation',
+          name: 'hris-payroll-comp',
+          component: resolveClientView('EmployeeCompensationView.vue', () => import('@/views/hris/EmployeeCompensationView.vue')),
+          meta: { title: 'Compensation', permission: 'Hris.Payroll.ManageCompensation', module: 'HrisPayroll' },
+        },
+        {
+          path: 'hris/payroll/setup',
+          name: 'hris-payroll-setup',
+          component: resolveClientView('PayrollSetupView.vue', () => import('@/views/hris/PayrollSetupView.vue')),
+          meta: { title: 'Payroll Setup', permission: 'Hris.Payroll.View', module: 'HrisPayroll' },
+        },
+        {
+          path: 'hris/payroll/my-payslips',
+          name: 'hris-my-payslips',
+          component: resolveClientView('MyPayslipsView.vue', () => import('@/views/hris/MyPayslipsView.vue')),
+          meta: { title: 'My Payslips', permission: 'Hris.Payroll.ViewOwnPayslip', module: 'HrisPayroll' },
+        },
+        {
           path: 'users',
           name: 'users',
           component: resolveClientView('UsersListView.vue', () => import('@/views/users/UsersListView.vue')),

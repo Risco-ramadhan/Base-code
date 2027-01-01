@@ -6,6 +6,7 @@ using EnterpriseBase.Application.Features.Approvals;
 using EnterpriseBase.Application.Features.AuditLogs;
 using EnterpriseBase.Application.Features.Auth;
 using EnterpriseBase.Application.Features.Hris;
+using EnterpriseBase.Application.Features.HrisPayroll;
 using EnterpriseBase.Application.Features.HrisTime;
 using EnterpriseBase.Application.Features.Menus;
 using EnterpriseBase.Application.Features.Roles;
@@ -45,6 +46,8 @@ public static class DependencyInjection
         services.AddScoped<OvertimeCalculationService>();
         services.AddScoped<LeaveLedgerService>();
         services.AddScoped<AttendanceRecalculationService>();
+        services.AddScoped<BpjsCalculationService>();
+        services.AddScoped<Pph21CalculationService>();
         services.AddScoped<DatabaseInitializer>();
 
         // Register CQRS-lite Handlers
@@ -196,6 +199,41 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler<SubmitOvertimeRequestCommand, OvertimeRequestDto>>(sp => sp.GetRequiredService<HrisLeaveOvertimeHandlers>());
         services.AddScoped<ICommandHandler<ActOnOvertimeRequestCommand, OvertimeRequestDto>>(sp => sp.GetRequiredService<HrisLeaveOvertimeHandlers>());
         services.AddScoped<ICommandHandler<VoidOvertimeRequestCommand, OvertimeRequestDto>>(sp => sp.GetRequiredService<HrisLeaveOvertimeHandlers>());
+
+        // HRIS Phase 3 Flexible Payroll & Indonesia Statutory Compliance Handlers
+        services.AddScoped<HrisPayrollHandlers>();
+        services.AddScoped<IQueryHandler<GetSalaryComponentsQuery, IReadOnlyList<SalaryComponentDto>>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<SaveSalaryComponentCommand, SalaryComponentDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<DeleteSalaryComponentCommand, bool>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<PreviewFormulaQuery, FormulaPreviewResultDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<GetStatutoryRulesQuery, IReadOnlyList<StatutoryRuleVersionDto>>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<SaveStatutoryRuleCommand, StatutoryRuleVersionDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<SimulatePph21Query, Pph21SimulationResultDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<GetEmployeeCompensationsQuery, IReadOnlyList<EmployeeCompensationSummaryDto>>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<GetEmployeeCompensationHistoryQuery, IReadOnlyList<EmployeeCompensationDetailDto>>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<SaveEmployeeCompensationCommand, EmployeeCompensationDetailDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<GetRecurringAdjustmentsQuery, IReadOnlyList<RecurringAdjustmentDto>>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<CreateRecurringAdjustmentCommand, RecurringAdjustmentDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<DeleteRecurringAdjustmentCommand, bool>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<GetPayrollPeriodsQuery, IReadOnlyList<PayrollPeriodDto>>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<SavePayrollPeriodCommand, PayrollPeriodDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<GetPayrollRunsQuery, IReadOnlyList<PayrollRunDto>>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<GetPayrollRunDetailQuery, PayrollRunDetailDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<CreatePayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<CalculatePayrollRunCommand, PayrollRunDetailDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<AddAdHocInputCommand, AdHocInputDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<DeleteAdHocInputCommand, bool>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<SubmitPayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<ActOnPayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<LockPayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<ICommandHandler<VoidPayrollRunCommand, PayrollRunDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<GetMyPayslipsQuery, IReadOnlyList<MyPayslipSummaryDto>>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<GetPayslipDetailQuery, PayrollRunItemDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<GetPayslipHtmlQuery, string>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<GetBankExportTemplatesQuery, IReadOnlyList<BankExportTemplateDto>>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<ExportBankCsvQuery, CsvExportFileDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<ExportCoretaxCsvQuery, CsvExportFileDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+        services.AddScoped<IQueryHandler<ExportGlCsvQuery, CsvExportFileDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
 
         // Apply Client-Specific Overrides matching ClientConfiguration:ClientCode
         services.RegisterClientCustomizations(configuration, clientConfig);

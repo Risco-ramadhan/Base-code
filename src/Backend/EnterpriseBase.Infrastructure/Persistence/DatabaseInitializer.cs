@@ -38,6 +38,7 @@ public sealed class DatabaseInitializer(
             await SeedDefaultApprovalRulesAndSamplesAsync(menus, roles, cancellationToken);
             await SeedHrisCoreAsync(config, cancellationToken);
             await SeedHrisTimeAsync(menus, roles, cancellationToken);
+            await SeedHrisPayrollAsync(menus, roles, cancellationToken);
         }
     }
 
@@ -193,6 +194,34 @@ public sealed class DatabaseInitializer(
                 Icon = "mdi-timer-check-outline", RoutePath = "/hris/overtime",
                 PermissionCode = Permissions.HrisTime.OvertimeView, RequiredModule = ClientModules.HrisTime,
                 SortOrder = 17, IsVisible = false, IsSystemMenu = true, RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_PAYROLL_RUNS", Title = "Payroll Runs", SectionTitle = "PAYROLL",
+                Icon = "mdi-cash-multiple", RoutePath = "/hris/payroll/runs",
+                PermissionCode = Permissions.HrisPayroll.View, RequiredModule = ClientModules.HrisPayroll,
+                SortOrder = 18, IsVisible = true, IsSystemMenu = true, RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_PAYROLL_COMP", Title = "Compensation", SectionTitle = "PAYROLL",
+                Icon = "mdi-wallet-outline", RoutePath = "/hris/payroll/compensation",
+                PermissionCode = Permissions.HrisPayroll.ManageCompensation, RequiredModule = ClientModules.HrisPayroll,
+                SortOrder = 19, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_PAYROLL_SETUP", Title = "Payroll Setup", SectionTitle = "PAYROLL",
+                Icon = "mdi-calculator-variant-outline", RoutePath = "/hris/payroll/setup",
+                PermissionCode = Permissions.HrisPayroll.View, RequiredModule = ClientModules.HrisPayroll,
+                SortOrder = 20, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_MY_PAYSLIPS", Title = "My Payslips", SectionTitle = "PAYROLL",
+                Icon = "mdi-file-account-outline", RoutePath = "/hris/payroll/my-payslips",
+                PermissionCode = Permissions.HrisPayroll.ViewOwnPayslip, RequiredModule = ClientModules.HrisPayroll,
+                SortOrder = 21, IsVisible = true, IsSystemMenu = true
             },
             new()
             {
@@ -379,6 +408,10 @@ public sealed class DatabaseInitializer(
             Permissions.HrisTime.LockAttendance, Permissions.HrisTime.ManageDevices,
             Permissions.HrisTime.LeaveView, Permissions.HrisTime.LeaveRequest, Permissions.HrisTime.LeaveManagePolicies, Permissions.HrisTime.LeaveAdjustBalance,
             Permissions.HrisTime.OvertimeView, Permissions.HrisTime.OvertimeRequest, Permissions.HrisTime.OvertimeManagePolicies,
+            Permissions.HrisPayroll.View, Permissions.HrisPayroll.ManageComponents, Permissions.HrisPayroll.ManageStatutory,
+            Permissions.HrisPayroll.ManageCompensation, Permissions.HrisPayroll.ProcessRun, Permissions.HrisPayroll.SubmitRun,
+            Permissions.HrisPayroll.LockRun, Permissions.HrisPayroll.VoidRun, Permissions.HrisPayroll.ExportDisbursement,
+            Permissions.HrisPayroll.ViewOwnPayslip,
             Permissions.AuditLogs.View,
             Permissions.ClientConfig.View
         };
@@ -390,6 +423,7 @@ public sealed class DatabaseInitializer(
             "DASHBOARD", "APPROVAL_INBOX", "PURCHASE_REQUESTS",
             "HRIS_EMPLOYEES", "HRIS_ORGANIZATION", "HRIS_DELEGATIONS",
             "HRIS_ATTENDANCE", "HRIS_SHIFTS", "HRIS_LEAVE", "HRIS_OVERTIME", "HRIS_DEVICES",
+            "HRIS_PAYROLL_RUNS", "HRIS_PAYROLL_COMP", "HRIS_PAYROLL_SETUP", "HRIS_MY_PAYSLIPS",
             "USERS", "ROLES", "AUDIT_LOGS", "CLIENT_PROFILE"
         };
         foreach (var m in menus.Where(x => adminMenuCodes.Contains(x.Code)))
@@ -405,7 +439,8 @@ public sealed class DatabaseInitializer(
             Permissions.PurchaseRequests.Edit, Permissions.PurchaseRequests.Delete, Permissions.PurchaseRequests.Submit,
             Permissions.Hris.EmployeesView, Permissions.Hris.OrgView,
             Permissions.HrisTime.TimeView, Permissions.HrisTime.LeaveView, Permissions.HrisTime.LeaveRequest,
-            Permissions.HrisTime.OvertimeView, Permissions.HrisTime.OvertimeRequest
+            Permissions.HrisTime.OvertimeView, Permissions.HrisTime.OvertimeRequest,
+            Permissions.HrisPayroll.ViewOwnPayslip
         };
         foreach (var p in allPermissions.Where(x => staffPermCodes.Contains(x.Code)))
             await GrantPermissionAsync(staffRole.Id, p.Id);
@@ -415,6 +450,7 @@ public sealed class DatabaseInitializer(
             "DASHBOARD", "APPROVAL_INBOX", "PURCHASE_REQUESTS",
             "HRIS_EMPLOYEES", "HRIS_ORGANIZATION",
             "HRIS_ATTENDANCE", "HRIS_SHIFTS", "HRIS_LEAVE", "HRIS_OVERTIME",
+            "HRIS_MY_PAYSLIPS",
             "USERS"
         };
         foreach (var m in menus.Where(x => staffMenuCodes.Contains(x.Code)))
@@ -1276,5 +1312,182 @@ public sealed class DatabaseInitializer(
 
         await scope.CommitAsync(ct);
         logger.LogInformation("Seeded HRIS Phase 2 Time & Attendance data (shifts, cyclic roster, PP 35/2021 OT policies, leave ledger, ZK-CKR-01 device, sample logs).");
+    }
+
+    private async Task SeedHrisPayrollAsync(List<AppMenu> menus, Dictionary<string, AppRole> roles, CancellationToken ct)
+    {
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
+        var now = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(now);
+
+        // 1. Ensure 2-step approval workflow rule on HRIS_PAYROLL_RUNS (ADMIN -> SUPER_ADMIN)
+        var prMenu = menus.FirstOrDefault(m => m.Code.Equals("HRIS_PAYROLL_RUNS", StringComparison.OrdinalIgnoreCase));
+        if (prMenu is not null)
+        {
+            var stepCount = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT COUNT(1) FROM MenuApprovalSteps WHERE MenuId = @MenuId;",
+                new { MenuId = prMenu.Id }, scope.Transaction, cancellationToken: ct));
+            if (stepCount == 0)
+            {
+                await scope.Connection.ExecuteAsync(new CommandDefinition(
+                    "UPDATE AppMenus SET RequiresApproval = 1 WHERE Id = @MenuId;",
+                    new { MenuId = prMenu.Id }, scope.Transaction, cancellationToken: ct));
+                await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO MenuApprovalSteps (Id, MenuId, StepOrder, StepName, ApproverType, ApproverRoleId, ApproverUserId, IsMandatory)
+                    VALUES
+                        (@Id1, @MenuId, 1, 'HR / Finance Verification', 'Role', @AdminRoleId, NULL, 1),
+                        (@Id2, @MenuId, 2, 'Director Final Payroll Approval', 'Role', @SuperAdminRoleId, NULL, 1);
+                    """,
+                    new
+                    {
+                        Id1 = Guid.NewGuid(), Id2 = Guid.NewGuid(), MenuId = prMenu.Id,
+                        AdminRoleId = roles["ADMIN"].Id, SuperAdminRoleId = roles["SUPER_ADMIN"].Id
+                    }, scope.Transaction, cancellationToken: ct));
+            }
+        }
+
+        // Guard idempotent Phase 3 master/sample seed
+        var compCount = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM HrisSalaryComponents WHERE IsDeleted = 0;",
+            transaction: scope.Transaction, cancellationToken: ct));
+        if (compCount > 0)
+        {
+            await scope.CommitAsync(ct);
+            return;
+        }
+
+        // 2. Seed Standard Indonesian Salary Components
+        var compDefs = new (Guid Id, string Code, string Name, string Type, string Calc, string? Expr, bool Fixed, bool Tax, string TaxCat, bool Bpjs, bool Prorate, string Dr, string Cr, int Sort, bool Sys)[]
+        {
+            (Guid.NewGuid(), "BASIC", "Basic Salary", "Earning", "FixedAmount", null, true, true, "Regular", true, true, "6100", "2110", 10, true),
+            (Guid.NewGuid(), "ALW_POSITION", "Position Allowance", "Earning", "FixedAmount", null, true, true, "Regular", true, true, "6100", "2110", 20, false),
+            (Guid.NewGuid(), "ALW_TRANSPORT", "Transport Allowance", "Earning", "FixedAmount", null, false, true, "Regular", false, true, "6100", "2110", 30, false),
+            (Guid.NewGuid(), "OT_PAY", "Overtime Pay (PP 35/2021)", "Earning", "Formula", "ROUND(FIXED_WAGE / 173 * OT_INDEX_UNITS, 0)", false, true, "Regular", false, false, "6110", "2110", 40, true),
+            (Guid.NewGuid(), "OT_MEAL", "Overtime Meal Allowance", "Earning", "Formula", "OT_MEAL_COUNT * 45000", false, true, "Regular", false, false, "6110", "2110", 45, false),
+            (Guid.NewGuid(), "RETRO_DELTA", "Retroactive Attendance Adjustment", "Earning", "SystemAuto", null, false, true, "Regular", false, false, "6110", "2110", 50, true),
+            (Guid.NewGuid(), "BONUS", "Performance Bonus", "Earning", "FixedAmount", null, false, true, "Irregular", false, false, "6130", "2110", 55, false),
+            (Guid.NewGuid(), "THR", "Religious Holiday Allowance (THR)", "Earning", "SystemAuto", null, false, true, "Irregular", false, false, "6140", "2110", 60, true),
+            (Guid.NewGuid(), "PKWT_COMP", "PKWT End-of-Contract Compensation", "Earning", "SystemAuto", null, false, true, "Irregular", false, false, "6150", "2110", 65, true),
+            (Guid.NewGuid(), "TAX_ALW_GROSSUP", "PPh 21 Tax Allowance (Gross-Up)", "Earning", "SystemAuto", null, false, true, "Regular", false, false, "6160", "2110", 70, true),
+            (Guid.NewGuid(), "DED_UNPAID", "Unpaid Leave Deduction", "Deduction", "SystemAuto", null, false, true, "Regular", false, false, "2110", "6100", 110, true),
+            (Guid.NewGuid(), "LOAN_DED", "Employee Loan / Kasbon Deduction", "Deduction", "FixedAmount", null, false, false, "Regular", false, false, "2110", "1150", 120, false),
+            (Guid.NewGuid(), "BPJS_KES_EMP", "BPJS Kesehatan (1% Employee)", "Deduction", "SystemAuto", null, false, false, "Regular", false, false, "2110", "2130", 130, true),
+            (Guid.NewGuid(), "BPJS_JHT_EMP", "BPJS JHT (2% Employee)", "Deduction", "SystemAuto", null, false, false, "Regular", false, false, "2110", "2130", 131, true),
+            (Guid.NewGuid(), "BPJS_JP_EMP", "BPJS JP (1% Employee)", "Deduction", "SystemAuto", null, false, false, "Regular", false, false, "2110", "2130", 132, true),
+            (Guid.NewGuid(), "PPH21", "PPh 21 Income Tax", "Deduction", "SystemAuto", null, false, false, "Regular", false, false, "2110", "2120", 140, true),
+            (Guid.NewGuid(), "BPJS_KES_ER", "BPJS Kesehatan (4% Employer)", "EmployerContribution", "SystemAuto", null, false, true, "Regular", false, false, "6120", "2130", 200, true),
+            (Guid.NewGuid(), "BPJS_JKK_ER", "BPJS JKK (Employer)", "EmployerContribution", "SystemAuto", null, false, true, "Regular", false, false, "6120", "2130", 201, true),
+            (Guid.NewGuid(), "BPJS_JKM_ER", "BPJS JKM (0.3% Employer)", "EmployerContribution", "SystemAuto", null, false, true, "Regular", false, false, "6120", "2130", 202, true),
+            (Guid.NewGuid(), "BPJS_JHT_ER", "BPJS JHT (3.7% Employer)", "EmployerContribution", "SystemAuto", null, false, false, "Regular", false, false, "6120", "2130", 203, true),
+            (Guid.NewGuid(), "BPJS_JP_ER", "BPJS JP (2% Employer)", "EmployerContribution", "SystemAuto", null, false, false, "Regular", false, false, "6120", "2130", 204, true)
+        };
+
+        foreach (var c in compDefs)
+        {
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisSalaryComponents
+                    (Id, Code, Name, ComponentType, CalculationType, FormulaExpression, IsFixedWage, IsTaxablePph21,
+                     TaxIncomeCategory, IsBpjsBase, IsProrated, GlAccountDebit, GlAccountCredit, SortOrder,
+                     IsSystemComponent, IsActive, CreatedAt, CreatedBy, IsDeleted)
+                VALUES
+                    (@Id, @Code, @Name, @Type, @Calc, @Expr, @Fixed, @Tax, @TaxCat, @Bpjs, @Prorate, @Dr, @Cr, @Sort, @Sys, 1, @Now, 'SYSTEM', 0);
+                """,
+                new { c.Id, c.Code, c.Name, c.Type, c.Calc, c.Expr, c.Fixed, c.Tax, c.TaxCat, c.Bpjs, c.Prorate, c.Dr, c.Cr, c.Sort, c.Sys, Now = now },
+                scope.Transaction, cancellationToken: ct));
+        }
+
+        var basicId = compDefs.First(x => x.Code == "BASIC").Id;
+        var posId = compDefs.First(x => x.Code == "ALW_POSITION").Id;
+        var trpId = compDefs.First(x => x.Code == "ALW_TRANSPORT").Id;
+
+        // 3. Seed Official Effective-Dated Indonesia Statutory Rules (2024+)
+        var effStat = new DateOnly(2024, 1, 1);
+        var rules = new (string Cat, string Ver, string Json, string Desc)[]
+        {
+            ("PPH21_TER", "ID-TER-2024-V1", IndonesiaStatutoryDefaults.TerJson, "PP 58/2023 & PMK 168/2023 Monthly TER A/B/C Brackets"),
+            ("PPH21_PASAL17", "ID-P17-2024-V1", IndonesiaStatutoryDefaults.Pasal17Json, "UU HPP Progressive Pasal 17 (5%-35%) & Biaya Jabatan (max 6M/yr)"),
+            ("PTKP_TABLE", "ID-PTKP-2024-V1", IndonesiaStatutoryDefaults.PtkpJson, "PTKP Annual Thresholds (TK/0 to K/3)"),
+            ("BPJS_RATES", "ID-BPJS-2025-V1", IndonesiaStatutoryDefaults.BpjsJson, "BPJS Kesehatan (12M cap), JKK (5 risk levels), JKM, JHT & JP (10.547M cap)")
+        };
+
+        foreach (var r in rules)
+        {
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisStatutoryRuleVersions
+                    (Id, CountryCode, RuleCategory, VersionCode, EffectiveFrom, EffectiveTo, ConfigJson, Description, IsActive, CreatedAt, CreatedBy, IsDeleted)
+                VALUES
+                    (@Id, 'ID', @Cat, @Ver, @Eff, NULL, @Json, @Desc, 1, @Now, 'SYSTEM', 0);
+                """,
+                new { Id = Guid.NewGuid(), r.Cat, r.Ver, Eff = effStat, r.Json, r.Desc, Now = now },
+                scope.Transaction, cancellationToken: ct));
+        }
+
+        // 4. Seed 3 Bank Export Templates
+        var genericCols = "[{\"Field\":\"EmployeeNumber\",\"Header\":\"EMP_NO\"},{\"Field\":\"EmployeeName\",\"Header\":\"BENEFICIARY_NAME\"},{\"Field\":\"BankName\",\"Header\":\"BANK\"},{\"Field\":\"BankAccountNumber\",\"Header\":\"ACCOUNT_NO\"},{\"Field\":\"NetPay\",\"Header\":\"AMOUNT\"},{\"Field\":\"Currency\",\"Header\":\"CCY\"},{\"Field\":\"Reference\",\"Header\":\"REFERENCE\"}]";
+        var bcaCols = "[{\"Field\":\"BankAccountNumber\",\"Header\":\"REKENING_TUJUAN\"},{\"Field\":\"BankAccountHolder\",\"Header\":\"NAMA_PENERIMA\"},{\"Field\":\"NetPay\",\"Header\":\"NOMINAL\"},{\"Field\":\"Reference\",\"Header\":\"BERITA\"}]";
+        var mandiriCols = "[{\"Field\":\"BankAccountNumber\",\"Header\":\"CREDIT_ACCOUNT\"},{\"Field\":\"BankAccountHolder\",\"Header\":\"CREDIT_ACCOUNT_NAME\"},{\"Field\":\"Currency\",\"Header\":\"CURRENCY\"},{\"Field\":\"NetPay\",\"Header\":\"AMOUNT\"},{\"Field\":\"Reference\",\"Header\":\"REMARK\"}]";
+
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisBankExportTemplates (Id, Code, BankName, Delimiter, IncludeHeader, ColumnsConfigJson, IsDefault, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@Id1, 'GENERIC_CSV', 'Generic Bank Mass Transfer', ',', 1, @C1, 1, @Now, 'SYSTEM', 0),
+                (@Id2, 'BCA_KLIKBISNIS', 'BCA KlikBisnis Payroll', ',', 1, @C2, 0, @Now, 'SYSTEM', 0),
+                (@Id3, 'MANDIRI_KOPRA', 'Mandiri Kopra MCM', ',', 1, @C3, 0, @Now, 'SYSTEM', 0);
+            """,
+            new { Id1 = Guid.NewGuid(), Id2 = Guid.NewGuid(), Id3 = Guid.NewGuid(), C1 = genericCols, C2 = bcaCols, C3 = mandiriCols, Now = now },
+            scope.Transaction, cancellationToken: ct));
+
+        // 5. Seed Initial Effective-Dated Compensations for Seeded Employees
+        var emps = (await scope.Connection.QueryAsync<(Guid Id, string EmployeeNumber, DateOnly JoinDate)>(new CommandDefinition(
+            "SELECT Id, EmployeeNumber, JoinDate FROM HrisEmployees WHERE IsDeleted = 0;",
+            transaction: scope.Transaction, cancellationToken: ct))).ToList();
+
+        foreach (var emp in emps)
+        {
+            var (taxMode, basic, pos, trp, jkk) = emp.EmployeeNumber switch
+            {
+                "EMP-0001" => ("GrossUp", 30_000_000m, 5_000_000m, 2_000_000m, 1),
+                "EMP-0002" => ("Gross", 15_000_000m, 3_000_000m, 1_000_000m, 1),
+                _ => ("Gross", 7_500_000m, 1_500_000m, 750_000m, 2)
+            };
+            var compId = Guid.NewGuid();
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisEmployeeCompensations
+                    (Id, EmployeeId, EffectiveFrom, EffectiveTo, ChangeReason, TaxCalculationMethod, IsNpwpRegistered,
+                     JkkRiskGroup, ParticipatesBpjsKesehatan, ParticipatesBpjsJht, ParticipatesBpjsJp, Currency, Notes, CreatedAt, CreatedBy, IsDeleted)
+                VALUES
+                    (@Id, @EmpId, @Eff, NULL, 'Initial', @TaxMode, 1, @Jkk, 1, 1, 1, 'IDR', 'Seeded initial compensation package', @Now, 'SYSTEM', 0);
+                """,
+                new { Id = compId, EmpId = emp.Id, Eff = emp.JoinDate, TaxMode = taxMode, Jkk = jkk, Now = now },
+                scope.Transaction, cancellationToken: ct));
+
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisEmployeeCompensationLines (Id, CompensationId, SalaryComponentId, Amount)
+                VALUES
+                    (@L1, @CompId, @BasicId, @Basic),
+                    (@L2, @CompId, @PosId, @Pos),
+                    (@L3, @CompId, @TrpId, @Trp);
+                """,
+                new { L1 = Guid.NewGuid(), L2 = Guid.NewGuid(), L3 = Guid.NewGuid(), CompId = compId, BasicId = basicId, Basic = basic, PosId = posId, Pos = pos, TrpId = trpId, Trp = trp },
+                scope.Transaction, cancellationToken: ct));
+        }
+
+        // 6. Seed Current Month Payroll Period
+        var pStart = new DateOnly(today.Year, today.Month, 1);
+        var pEnd = pStart.AddMonths(1).AddDays(-1);
+        var payDate = new DateOnly(today.Year, today.Month, Math.Min(25, pEnd.Day));
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisPayrollPeriods (Id, Code, Name, [Year], [Month], AttendanceStartDate, AttendanceEndDate, PayDate, IsClosed, CreatedAt, CreatedBy, IsDeleted)
+            VALUES (@Id, @Code, @Name, @Year, @Month, @Start, @End, @PayDate, 0, @Now, 'SYSTEM', 0);
+            """,
+            new
+            {
+                Id = Guid.NewGuid(), Code = $"{today.Year:D4}-{today.Month:D2}",
+                Name = today.ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture),
+                today.Year, today.Month, Start = pStart, End = pEnd, PayDate = payDate, Now = now
+            }, scope.Transaction, cancellationToken: ct));
+
+        await scope.CommitAsync(ct);
+        logger.LogInformation("Seeded HRIS Phase 3 Payroll data (21 salary components, PP 58/2023 TER/Pasal 17/BPJS rules, 3 bank templates, employee compensations, current period).");
     }
 }

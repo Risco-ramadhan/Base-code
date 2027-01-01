@@ -27,6 +27,7 @@ public static class DapperTypeHandlers
         SqlMapper.AddTypeHandler(new DialectGuidTypeHandler());
         SqlMapper.AddTypeHandler(new DialectDateTimeTypeHandler());
         SqlMapper.AddTypeHandler(new DialectDateOnlyTypeHandler());
+        SqlMapper.AddTypeHandler(new DialectDecimalTypeHandler());
     }
 
     private sealed class DialectGuidTypeHandler : SqlMapper.TypeHandler<Guid>
@@ -103,6 +104,34 @@ public static class DapperTypeHandlers
             DateTime dt => DateOnly.FromDateTime(dt),
             string s => DateOnly.Parse(s, CultureInfo.InvariantCulture),
             _ => DateOnly.FromDateTime(Convert.ToDateTime(value, CultureInfo.InvariantCulture))
+        };
+    }
+
+    private sealed class DialectDecimalTypeHandler : SqlMapper.TypeHandler<decimal>
+    {
+        public override void SetValue(IDbDataParameter parameter, decimal value)
+        {
+            if (parameter is SqliteParameter)
+            {
+                parameter.DbType = DbType.String;
+                parameter.Value = value.ToString(CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                parameter.DbType = DbType.Decimal;
+                parameter.Value = value;
+            }
+        }
+
+        public override decimal Parse(object value) => value switch
+        {
+            decimal dec => dec,
+            double d => Convert.ToDecimal(d, CultureInfo.InvariantCulture),
+            float f => Convert.ToDecimal(f, CultureInfo.InvariantCulture),
+            long l => l,
+            int i => i,
+            string s => decimal.Parse(s, NumberStyles.Any, CultureInfo.InvariantCulture),
+            _ => Convert.ToDecimal(value, CultureInfo.InvariantCulture)
         };
     }
 }
