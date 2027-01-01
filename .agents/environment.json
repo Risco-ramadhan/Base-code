@@ -1,0 +1,3 @@
+{
+  "install": "sed -i '/case \\$- in/,/esac/d' \"$HOME/.bashrc\" 2>/dev/null || true; grep -qxF 'export PATH=\"$PATH:$HOME/.dotnet/tools\"' \"$HOME/.bashrc\" || echo 'export PATH=\"$PATH:$HOME/.dotnet/tools\"' >> \"$HOME/.bashrc\"; export PATH=\"$PATH:$HOME/.dotnet/tools\"; (dotnet tool list -g | grep -q '^dotnet-ef[[:space:]]') || dotnet tool install --global dotnet-ef --version '10.*'; dotnet restore EnterpriseBase.sln; npm --prefix src/Frontend ci --no-audit --no-fund"
+}
