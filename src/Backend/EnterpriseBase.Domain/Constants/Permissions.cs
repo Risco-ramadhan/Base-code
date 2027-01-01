@@ -12,6 +12,8 @@ public static class ClientModules
     public const string HrisCore = "HrisCore";
     public const string HrisTime = "HrisTime";
     public const string HrisPayroll = "HrisPayroll";
+    public const string HrisReimbursement = "HrisReimbursement";
+    public const string HrisLoans = "HrisLoans";
 }
 
 public static class RoleDataScopes
@@ -143,6 +145,22 @@ public static class Permissions
         public const string ViewOwnPayslip = "Hris.Payroll.ViewOwnPayslip";
     }
 
+    public static class HrisReimbursement
+    {
+        public const string View = "Hris.Reimbursement.View";
+        public const string Submit = "Hris.Reimbursement.Submit";
+        public const string ManagePolicies = "Hris.Reimbursement.ManagePolicies";
+        public const string Disburse = "Hris.Reimbursement.Disburse";
+    }
+
+    public static class HrisLoans
+    {
+        public const string View = "Hris.Loans.View";
+        public const string Request = "Hris.Loans.Request";
+        public const string ManagePolicies = "Hris.Loans.ManagePolicies";
+        public const string Disburse = "Hris.Loans.Disburse";
+    }
+
     public static class AuditLogs
     {
         public const string View = "System.AuditLogs.View";
@@ -219,6 +237,16 @@ public static class Permissions
         new(HrisPayroll.VoidRun, "HRIS Payroll", "Void Payroll Runs", "Void payroll runs with reason and release consumed attendance deltas", ClientModules.HrisPayroll),
         new(HrisPayroll.ExportDisbursement, "HRIS Payroll", "Export Bank, Tax & GL Files", "Export bank mass-transfer CSV, GL journal CSV, and Coretax/e-Bupot files", ClientModules.HrisPayroll),
         new(HrisPayroll.ViewOwnPayslip, "HRIS Payroll", "View Own Payslips (ESS)", "View and print own locked/paid monthly payslips", ClientModules.HrisPayroll),
+
+        new(HrisReimbursement.View, "HRIS Reimbursement", "View Reimbursements", "View reimbursement quotas and claims within role data scope", ClientModules.HrisReimbursement),
+        new(HrisReimbursement.Submit, "HRIS Reimbursement", "Submit Reimbursements", "Submit expense claims and upload supporting receipts", ClientModules.HrisReimbursement),
+        new(HrisReimbursement.ManagePolicies, "HRIS Reimbursement", "Manage Reimbursement Policies", "Configure claim types and grade/employment-type quota caps", ClientModules.HrisReimbursement),
+        new(HrisReimbursement.Disburse, "HRIS Reimbursement", "Disburse Reimbursements", "Queue claims to payroll, export bank CSV, and mark paid", ClientModules.HrisReimbursement),
+
+        new(HrisLoans.View, "HRIS Loans", "View Employee Loans", "View loan requests, DSR checks, and amortization schedules", ClientModules.HrisLoans),
+        new(HrisLoans.Request, "HRIS Loans", "Request Loans / Kasbon", "Simulate and submit employee loan or kasbon requests", ClientModules.HrisLoans),
+        new(HrisLoans.ManagePolicies, "HRIS Loans", "Manage Loan Policies", "Configure loan caps, interest modes, tenors, and DSR limits", ClientModules.HrisLoans),
+        new(HrisLoans.Disburse, "HRIS Loans", "Disburse & Service Loans", "Disburse loans into payroll deductions, skip months, and settle early", ClientModules.HrisLoans),
 
         new(AuditLogs.View, "Audit Trail", "View Audit Logs", "Inspect entity change history and diffs", ClientModules.AuditTrail),
 

@@ -1439,7 +1439,44 @@ public sealed class HrisPayrollHandlers(
                     INSERT INTO HrisPayrollRecurringConsumptions (Id, PayrollRunId, RecurringAdjustmentId, ConsumedAtUtc)
                     VALUES (@Id, @RunId, @AdjId, @Now);
                     """, new { Id = Guid.NewGuid(), RunId = run.Id, AdjId = adjId, Now = DateTime.UtcNow }, scope.Transaction, cancellationToken: ct));
+
+                // Sync Wave 4.1 Employee Loan installment if this recurring adjustment belongs to a Loan
+                var linkedLoan = await scope.Connection.QueryFirstOrDefaultAsync<HrisEmployeeLoan>(new CommandDefinition(
+                    "SELECT * FROM HrisEmployeeLoans WHERE RecurringAdjustmentId = @AdjId AND LoanStatus = 'Active' AND IsDeleted = 0;",
+                    new { AdjId = adjId }, scope.Transaction, cancellationToken: ct));
+                if (linkedLoan is not null)
+                {
+                    var nextInst = await scope.Connection.QueryFirstOrDefaultAsync<HrisLoanInstallment>(new CommandDefinition("""
+                        SELECT * FROM HrisLoanInstallments
+                        WHERE LoanId = @LoanId AND Status = 'Scheduled'
+                        ORDER BY InstallmentNumber ASC;
+                        """, new { LoanId = linkedLoan.Id }, scope.Transaction, cancellationToken: ct));
+                    if (nextInst is not null)
+                    {
+                        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                            UPDATE HrisLoanInstallments
+                            SET Status = 'PaidViaPayroll', PaidInPayrollRunId = @RunId, PaidAtUtc = @Now
+                            WHERE Id = @Id;
+                            """, new { RunId = run.Id, Now = DateTime.UtcNow, nextInst.Id }, scope.Transaction, cancellationToken: ct));
+
+                        var newBal = Math.Max(0m, linkedLoan.RemainingBalance - nextInst.TotalAmount);
+                        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                            UPDATE HrisEmployeeLoans
+                            SET RemainingBalance = @Bal,
+                                LoanStatus = CASE WHEN @Bal <= 0 THEN 'PaidOff' ELSE 'Active' END,
+                                UpdatedAt = @Now, UpdatedBy = @Actor
+                            WHERE Id = @Id;
+                            """, new { Bal = newBal, Now = DateTime.UtcNow, Actor = auditService.CurrentActor, linkedLoan.Id }, scope.Transaction, cancellationToken: ct));
+                    }
+                }
             }
+
+            // Sync Wave 4.1 queued Reimbursement claims -> Paid upon Payroll Lock
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE HrisReimbursementClaims
+                SET PaymentStatus = 'Paid', PaidAtUtc = @Now, PaidReference = @Ref, UpdatedAt = @Now, UpdatedBy = @Actor
+                WHERE PayrollRunId = @RunId AND PaymentStatus = 'QueuedForPayroll' AND IsDeleted = 0;
+                """, new { RunId = run.Id, Now = DateTime.UtcNow, Ref = $"PAYROLL:{run.DocumentNumber}", Actor = auditService.CurrentActor }, scope.Transaction, cancellationToken: ct));
         }
 
         var now = DateTime.UtcNow;
@@ -1488,6 +1525,29 @@ public sealed class HrisPayrollHandlers(
                 "DELETE FROM HrisPayrollRecurringConsumptions WHERE PayrollRunId = @RunId;",
                 new { RunId = run.Id }, scope.Transaction, cancellationToken: ct));
         }
+
+        // Restore Wave 4.1 Loan installments paid by this voided payroll run
+        var paidInsts = (await scope.Connection.QueryAsync<(Guid InstId, Guid LoanId, decimal TotalAmount)>(new CommandDefinition(
+            "SELECT Id AS InstId, LoanId, TotalAmount FROM HrisLoanInstallments WHERE PaidInPayrollRunId = @RunId AND Status = 'PaidViaPayroll';",
+            new { RunId = run.Id }, scope.Transaction, cancellationToken: ct))).ToList();
+        foreach (var pi in paidInsts)
+        {
+            await scope.Connection.ExecuteAsync(new CommandDefinition(
+                "UPDATE HrisLoanInstallments SET Status = 'Scheduled', PaidInPayrollRunId = NULL, PaidAtUtc = NULL WHERE Id = @Id;",
+                new { Id = pi.InstId }, scope.Transaction, cancellationToken: ct));
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE HrisEmployeeLoans
+                SET RemainingBalance = RemainingBalance + @Amt, LoanStatus = 'Active', UpdatedAt = @Now, UpdatedBy = @Actor
+                WHERE Id = @LoanId;
+                """, new { Amt = pi.TotalAmount, Now = DateTime.UtcNow, Actor = auditService.CurrentActor, pi.LoanId }, scope.Transaction, cancellationToken: ct));
+        }
+
+        // Revert Wave 4.1 Reimbursement claims settled by this voided payroll run
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE HrisReimbursementClaims
+            SET PaymentStatus = 'Unpaid', PayrollRunId = NULL, PaidAtUtc = NULL, PaidReference = NULL, UpdatedAt = @Now, UpdatedBy = @Actor
+            WHERE PayrollRunId = @RunId AND IsDeleted = 0;
+            """, new { RunId = run.Id, Now = DateTime.UtcNow, Actor = auditService.CurrentActor }, scope.Transaction, cancellationToken: ct));
 
         await scope.Connection.ExecuteAsync(new CommandDefinition("""
             UPDATE HrisPayrollRuns

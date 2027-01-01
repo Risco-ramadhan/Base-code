@@ -37,7 +37,9 @@
       "PurchaseRequests": true,
       "HrisCore": true,
       "HrisTime": true,
-      "HrisPayroll": true
+      "HrisPayroll": true,
+      "HrisReimbursement": true,
+      "HrisLoans": true
     },
     "FeatureFlags": {
       "AllowSelfRegistration": false,

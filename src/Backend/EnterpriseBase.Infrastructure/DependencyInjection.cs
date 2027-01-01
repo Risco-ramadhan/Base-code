@@ -6,6 +6,7 @@ using EnterpriseBase.Application.Features.Approvals;
 using EnterpriseBase.Application.Features.AuditLogs;
 using EnterpriseBase.Application.Features.Auth;
 using EnterpriseBase.Application.Features.Hris;
+using EnterpriseBase.Application.Features.HrisFinance;
 using EnterpriseBase.Application.Features.HrisPayroll;
 using EnterpriseBase.Application.Features.HrisTime;
 using EnterpriseBase.Application.Features.Menus;
@@ -48,6 +49,8 @@ public static class DependencyInjection
         services.AddScoped<AttendanceRecalculationService>();
         services.AddScoped<BpjsCalculationService>();
         services.AddScoped<Pph21CalculationService>();
+        services.AddSingleton<IFileStorageService, LocalFileStorageService>();
+        services.AddScoped<LoanCalculationService>();
         services.AddScoped<DatabaseInitializer>();
 
         // Register CQRS-lite Handlers
@@ -234,6 +237,37 @@ public static class DependencyInjection
         services.AddScoped<IQueryHandler<ExportBankCsvQuery, CsvExportFileDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
         services.AddScoped<IQueryHandler<ExportCoretaxCsvQuery, CsvExportFileDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
         services.AddScoped<IQueryHandler<ExportGlCsvQuery, CsvExportFileDto>>(sp => sp.GetRequiredService<HrisPayrollHandlers>());
+
+        // HRIS Phase 4 Wave 4.1: Secure Files, Reimbursement & Employee Loans Handlers
+        services.AddScoped<HrisFinanceHandlers>();
+        services.AddScoped<ICommandHandler<UploadFileCommand, StoredFileDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<IQueryHandler<DownloadFileQuery, StoredFileDownloadDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<IQueryHandler<GetReimbursementTypesQuery, IReadOnlyList<ReimbursementTypeDto>>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<SaveReimbursementTypeCommand, ReimbursementTypeDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<IQueryHandler<GetReimbursementPoliciesQuery, IReadOnlyList<ReimbursementPolicyDto>>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<SaveReimbursementPolicyCommand, ReimbursementPolicyDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<IQueryHandler<GetReimbursementQuotasQuery, IReadOnlyList<ReimbursementQuotaDto>>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<IQueryHandler<GetReimbursementClaimsQuery, IReadOnlyList<ReimbursementClaimDto>>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<IQueryHandler<GetReimbursementClaimDetailQuery, ReimbursementClaimDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<CreateReimbursementClaimCommand, ReimbursementClaimDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<SubmitReimbursementClaimCommand, ReimbursementClaimDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<ActOnReimbursementClaimCommand, ReimbursementClaimDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<VoidReimbursementClaimCommand, ReimbursementClaimDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<QueueClaimToPayrollCommand, ReimbursementClaimDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<MarkClaimsPaidCommand, int>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<IQueryHandler<ExportReimbursementBankCsvQuery, FinanceCsvExportDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<IQueryHandler<GetLoanPoliciesQuery, IReadOnlyList<LoanPolicyDto>>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<SaveLoanPolicyCommand, LoanPolicyDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<IQueryHandler<SimulateLoanQuery, LoanSimulationDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<IQueryHandler<GetEmployeeLoansQuery, IReadOnlyList<EmployeeLoanDto>>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<IQueryHandler<GetEmployeeLoanDetailQuery, EmployeeLoanDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<CreateEmployeeLoanCommand, EmployeeLoanDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<SubmitEmployeeLoanCommand, EmployeeLoanDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<ActOnEmployeeLoanCommand, EmployeeLoanDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<DisburseEmployeeLoanCommand, EmployeeLoanDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<VoidEmployeeLoanCommand, EmployeeLoanDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<SkipLoanInstallmentCommand, EmployeeLoanDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
+        services.AddScoped<ICommandHandler<EarlySettleLoanCommand, EmployeeLoanDetailDto>>(sp => sp.GetRequiredService<HrisFinanceHandlers>());
 
         // Apply Client-Specific Overrides matching ClientConfiguration:ClientCode
         services.RegisterClientCustomizations(configuration, clientConfig);

@@ -116,6 +116,18 @@ const router = createRouter({
           meta: { title: 'My Payslips', permission: 'Hris.Payroll.ViewOwnPayslip', module: 'HrisPayroll' },
         },
         {
+          path: 'hris/reimbursements',
+          name: 'hris-reimbursements',
+          component: resolveClientView('ReimbursementView.vue', () => import('@/views/hris/ReimbursementView.vue')),
+          meta: { title: 'Reimbursements', permission: 'Hris.Reimbursement.View', module: 'HrisReimbursement' },
+        },
+        {
+          path: 'hris/loans',
+          name: 'hris-loans',
+          component: resolveClientView('LoansView.vue', () => import('@/views/hris/LoansView.vue')),
+          meta: { title: 'Loans & Kasbon', permission: 'Hris.Loans.View', module: 'HrisLoans' },
+        },
+        {
           path: 'users',
           name: 'users',
           component: resolveClientView('UsersListView.vue', () => import('@/views/users/UsersListView.vue')),

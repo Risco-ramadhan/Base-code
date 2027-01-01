@@ -85,6 +85,16 @@ if (-not $sim.success -or $sim.data.pph21Amount -ne $sim.data.taxAllowanceGrossU
 $mySlips = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/payroll/my-payslips" -Headers $headers
 if (-not $mySlips.success) { throw "HRIS ESS my-payslips failed" }
 
+Write-Host "6c. Verifying HRIS Phase 4 Wave 4.1 (Reimbursement & Loans) endpoints..."
+$rmbTypes = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/reimbursements/types" -Headers $headers
+if (-not $rmbTypes.success -or $rmbTypes.data.Count -lt 3) { throw "HRIS reimbursement types failed" }
+$rmbQuotas = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/reimbursements/quotas" -Headers $headers
+if (-not $rmbQuotas.success) { throw "HRIS reimbursement quotas failed" }
+$loanPolicies = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/loans/policies" -Headers $headers
+if (-not $loanPolicies.success -or $loanPolicies.data.Count -lt 2) { throw "HRIS loan policies failed" }
+$loanReqs = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/loans/requests" -Headers $headers
+if (-not $loanReqs.success) { throw "HRIS loan requests failed" }
+
 $audits = Invoke-RestMethod -Uri "$BaseUrl/api/v1/audit-logs?page=1&pageSize=10" -Headers $headers
 if ($audits.data.totalCount -lt 1) { throw "Audit Trail did not record login event" }
 

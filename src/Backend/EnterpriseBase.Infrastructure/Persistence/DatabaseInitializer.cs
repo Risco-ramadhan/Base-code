@@ -39,6 +39,7 @@ public sealed class DatabaseInitializer(
             await SeedHrisCoreAsync(config, cancellationToken);
             await SeedHrisTimeAsync(menus, roles, cancellationToken);
             await SeedHrisPayrollAsync(menus, roles, cancellationToken);
+            await SeedHrisFinanceModulesAsync(menus, roles, cancellationToken);
         }
     }
 
@@ -222,6 +223,34 @@ public sealed class DatabaseInitializer(
                 Icon = "mdi-file-account-outline", RoutePath = "/hris/payroll/my-payslips",
                 PermissionCode = Permissions.HrisPayroll.ViewOwnPayslip, RequiredModule = ClientModules.HrisPayroll,
                 SortOrder = 21, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_REIMBURSEMENTS", Title = "Reimbursements", SectionTitle = "FINANCE & BENEFITS",
+                Icon = "mdi-receipt-text-outline", RoutePath = "/hris/reimbursements",
+                PermissionCode = Permissions.HrisReimbursement.View, RequiredModule = ClientModules.HrisReimbursement,
+                SortOrder = 22, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_LOANS", Title = "Loans & Kasbon", SectionTitle = "FINANCE & BENEFITS",
+                Icon = "mdi-bank-transfer", RoutePath = "/hris/loans",
+                PermissionCode = Permissions.HrisLoans.View, RequiredModule = ClientModules.HrisLoans,
+                SortOrder = 23, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_REIMBURSEMENT_CLAIMS", Title = "Reimbursement Claims", SectionTitle = "FINANCE & BENEFITS",
+                Icon = "mdi-receipt-text-check-outline", RoutePath = "/hris/reimbursements",
+                PermissionCode = Permissions.HrisReimbursement.View, RequiredModule = ClientModules.HrisReimbursement,
+                SortOrder = 24, IsVisible = false, IsSystemMenu = true, RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_LOAN_REQUESTS", Title = "Loan Requests", SectionTitle = "FINANCE & BENEFITS",
+                Icon = "mdi-cash-fast", RoutePath = "/hris/loans",
+                PermissionCode = Permissions.HrisLoans.View, RequiredModule = ClientModules.HrisLoans,
+                SortOrder = 25, IsVisible = false, IsSystemMenu = true, RequiresApproval = true
             },
             new()
             {
@@ -412,6 +441,8 @@ public sealed class DatabaseInitializer(
             Permissions.HrisPayroll.ManageCompensation, Permissions.HrisPayroll.ProcessRun, Permissions.HrisPayroll.SubmitRun,
             Permissions.HrisPayroll.LockRun, Permissions.HrisPayroll.VoidRun, Permissions.HrisPayroll.ExportDisbursement,
             Permissions.HrisPayroll.ViewOwnPayslip,
+            Permissions.HrisReimbursement.View, Permissions.HrisReimbursement.Submit, Permissions.HrisReimbursement.ManagePolicies, Permissions.HrisReimbursement.Disburse,
+            Permissions.HrisLoans.View, Permissions.HrisLoans.Request, Permissions.HrisLoans.ManagePolicies, Permissions.HrisLoans.Disburse,
             Permissions.AuditLogs.View,
             Permissions.ClientConfig.View
         };
@@ -424,6 +455,7 @@ public sealed class DatabaseInitializer(
             "HRIS_EMPLOYEES", "HRIS_ORGANIZATION", "HRIS_DELEGATIONS",
             "HRIS_ATTENDANCE", "HRIS_SHIFTS", "HRIS_LEAVE", "HRIS_OVERTIME", "HRIS_DEVICES",
             "HRIS_PAYROLL_RUNS", "HRIS_PAYROLL_COMP", "HRIS_PAYROLL_SETUP", "HRIS_MY_PAYSLIPS",
+            "HRIS_REIMBURSEMENTS", "HRIS_LOANS",
             "USERS", "ROLES", "AUDIT_LOGS", "CLIENT_PROFILE"
         };
         foreach (var m in menus.Where(x => adminMenuCodes.Contains(x.Code)))
@@ -440,7 +472,9 @@ public sealed class DatabaseInitializer(
             Permissions.Hris.EmployeesView, Permissions.Hris.OrgView,
             Permissions.HrisTime.TimeView, Permissions.HrisTime.LeaveView, Permissions.HrisTime.LeaveRequest,
             Permissions.HrisTime.OvertimeView, Permissions.HrisTime.OvertimeRequest,
-            Permissions.HrisPayroll.ViewOwnPayslip
+            Permissions.HrisPayroll.ViewOwnPayslip,
+            Permissions.HrisReimbursement.View, Permissions.HrisReimbursement.Submit,
+            Permissions.HrisLoans.View, Permissions.HrisLoans.Request
         };
         foreach (var p in allPermissions.Where(x => staffPermCodes.Contains(x.Code)))
             await GrantPermissionAsync(staffRole.Id, p.Id);
@@ -450,7 +484,7 @@ public sealed class DatabaseInitializer(
             "DASHBOARD", "APPROVAL_INBOX", "PURCHASE_REQUESTS",
             "HRIS_EMPLOYEES", "HRIS_ORGANIZATION",
             "HRIS_ATTENDANCE", "HRIS_SHIFTS", "HRIS_LEAVE", "HRIS_OVERTIME",
-            "HRIS_MY_PAYSLIPS",
+            "HRIS_MY_PAYSLIPS", "HRIS_REIMBURSEMENTS", "HRIS_LOANS",
             "USERS"
         };
         foreach (var m in menus.Where(x => staffMenuCodes.Contains(x.Code)))
@@ -1489,5 +1523,109 @@ public sealed class DatabaseInitializer(
 
         await scope.CommitAsync(ct);
         logger.LogInformation("Seeded HRIS Phase 3 Payroll data (21 salary components, PP 58/2023 TER/Pasal 17/BPJS rules, 3 bank templates, employee compensations, current period).");
+    }
+
+    private async Task SeedHrisFinanceModulesAsync(List<AppMenu> menus, Dictionary<string, AppRole> roles, CancellationToken ct)
+    {
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
+        var now = DateTime.UtcNow;
+        var adminRoleId = roles["ADMIN"].Id;
+
+        // 1. Seed REIMB_CLAIM salary component (Non-Taxable Earning) for ViaPayroll settlement
+        var reimbCompId = await scope.Connection.QueryFirstOrDefaultAsync<Guid?>(new CommandDefinition(
+            "SELECT Id FROM HrisSalaryComponents WHERE Code = 'REIMB_CLAIM' AND IsDeleted = 0;",
+            transaction: scope.Transaction, cancellationToken: ct));
+        if (!reimbCompId.HasValue)
+        {
+            reimbCompId = Guid.NewGuid();
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisSalaryComponents
+                    (Id, Code, Name, ComponentType, CalculationType, FormulaExpression, IsFixedWage, IsTaxablePph21,
+                     TaxIncomeCategory, IsBpjsBase, IsProrated, GlAccountDebit, GlAccountCredit, SortOrder,
+                     IsSystemComponent, IsActive, CreatedAt, CreatedBy, IsDeleted)
+                VALUES
+                    (@Id, 'REIMB_CLAIM', 'Reimbursement Settlement', 'Earning', 'FixedAmount', NULL, 0, 0,
+                     'Regular', 0, 0, '6170', '2110', 85, 1, 1, @Now, 'SYSTEM', 0);
+                """, new { Id = reimbCompId.Value, Now = now }, scope.Transaction, cancellationToken: ct));
+        }
+
+        // 2. Seed 2-step approval rules (DirectManager -> ADMIN Finance/HR) for Reimbursement & Loans
+        foreach (var code in new[] { "HRIS_REIMBURSEMENT_CLAIMS", "HRIS_LOAN_REQUESTS" })
+        {
+            var menu = menus.FirstOrDefault(m => m.Code.Equals(code, StringComparison.OrdinalIgnoreCase));
+            if (menu is null) continue;
+            var cnt = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT COUNT(1) FROM MenuApprovalSteps WHERE MenuId = @MenuId;",
+                new { MenuId = menu.Id }, scope.Transaction, cancellationToken: ct));
+            if (cnt == 0)
+            {
+                await scope.Connection.ExecuteAsync(new CommandDefinition(
+                    "UPDATE AppMenus SET RequiresApproval = 1 WHERE Id = @MenuId;",
+                    new { MenuId = menu.Id }, scope.Transaction, cancellationToken: ct));
+                await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO MenuApprovalSteps (Id, MenuId, StepOrder, StepName, ApproverType, ApproverRoleId, ApproverUserId, IsMandatory)
+                    VALUES
+                        (@Id1, @MenuId, 1, 'Direct Manager Review', 'DirectManager', @AdminRoleId, NULL, 1),
+                        (@Id2, @MenuId, 2, 'HR / Finance Approval', 'Role', @AdminRoleId, NULL, 1);
+                    """, new { Id1 = Guid.NewGuid(), Id2 = Guid.NewGuid(), MenuId = menu.Id, AdminRoleId = adminRoleId },
+                    scope.Transaction, cancellationToken: ct));
+            }
+        }
+
+        // 3. Seed Reimbursement Types & Grade Override Policy
+        var rmbCount = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM HrisReimbursementTypes WHERE IsDeleted = 0;",
+            transaction: scope.Transaction, cancellationToken: ct));
+        if (rmbCount == 0)
+        {
+            var medId = Guid.NewGuid();
+            var trvId = Guid.NewGuid();
+            var opsId = Guid.NewGuid();
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisReimbursementTypes
+                    (Id, Code, Name, LimitPeriod, DefaultLimitAmount, RequiresReceipt, MaxBackdateDays,
+                     DisbursementMode, SalaryComponentId, IsTaxablePph21, IsActive, CreatedAt, CreatedBy, IsDeleted)
+                VALUES
+                    (@M, 'MEDICAL', 'Medical & Optical', 'Annual', 5000000, 1, 45, 'ViaPayroll', @CompId, 0, 1, @Now, 'SYSTEM', 0),
+                    (@T, 'TRAVEL', 'Business Travel', 'PerClaim', 7500000, 1, 30, 'SeparateTransfer', @CompId, 0, 1, @Now, 'SYSTEM', 0),
+                    (@O, 'OPS_WFH', 'Operational & WFH', 'Monthly', 500000, 1, 30, 'ViaPayroll', @CompId, 0, 1, @Now, 'SYSTEM', 0);
+                """, new { M = medId, T = trvId, O = opsId, CompId = reimbCompId.Value, Now = now }, scope.Transaction, cancellationToken: ct));
+
+            var g3Id = await scope.Connection.QueryFirstOrDefaultAsync<Guid?>(new CommandDefinition(
+                "SELECT Id FROM HrisJobGrades WHERE Code = 'G3' AND IsDeleted = 0;",
+                transaction: scope.Transaction, cancellationToken: ct));
+            if (g3Id.HasValue)
+            {
+                await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO HrisReimbursementPolicies
+                        (Id, ReimbursementTypeId, JobGradeId, EmploymentType, LimitAmount, MinTenureMonths, IsActive, CreatedAt, CreatedBy, IsDeleted)
+                    VALUES (@Id, @TypeId, @GradeId, NULL, 10000000, 0, 1, @Now, 'SYSTEM', 0);
+                    """, new { Id = Guid.NewGuid(), TypeId = medId, GradeId = g3Id.Value, Now = now }, scope.Transaction, cancellationToken: ct));
+            }
+        }
+
+        // 4. Seed Loan Policies
+        var loanCount = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM HrisLoanPolicies WHERE IsDeleted = 0;",
+            transaction: scope.Transaction, cancellationToken: ct));
+        if (loanCount == 0)
+        {
+            var loanDedId = await scope.Connection.QueryFirstOrDefaultAsync<Guid?>(new CommandDefinition(
+                "SELECT Id FROM HrisSalaryComponents WHERE Code = 'LOAN_DED' AND IsDeleted = 0;",
+                transaction: scope.Transaction, cancellationToken: ct));
+
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisLoanPolicies
+                    (Id, Code, Name, MaxLoanAmount, MaxLoanMultiplierOfBasic, MaxTenorMonths, MinTenureMonths,
+                     AllowedEmploymentTypes, InterestType, AnnualInterestRatePercent, MaxDsrPercent, DeductionComponentId,
+                     IsActive, CreatedAt, CreatedBy, IsDeleted)
+                VALUES
+                    (@Id1, 'KASBON_0', 'Emergency Kasbon (0% Interest)', 10000000, 1.5, 3, 0, 'PKWTT,PKWT', 'ZeroInterest', 0, 30, @DedId, 1, @Now, 'SYSTEM', 0),
+                    (@Id2, 'LOAN_FLAT', 'Employee Loan (Flat 6%/yr)', 50000000, 3.0, 12, 3, 'PKWTT,PKWT', 'FlatAnnual', 6.0, 35, @DedId, 1, @Now, 'SYSTEM', 0);
+                """, new { Id1 = Guid.NewGuid(), Id2 = Guid.NewGuid(), DedId = loanDedId, Now = now }, scope.Transaction, cancellationToken: ct));
+        }
+
+        await scope.CommitAsync(ct);
+        logger.LogInformation("Seeded HRIS Phase 4 Wave 4.1 data (REIMB_CLAIM component, approval rules, 3 reimbursement types, 2 loan policies).");
     }
 }

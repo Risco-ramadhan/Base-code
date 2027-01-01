@@ -1188,3 +1188,171 @@ export interface BankExportTemplateItem {
   columnsConfigJson: string
   isDefault: boolean
 }
+
+// =============================================================================
+// HRIS Phase 4 Wave 4.1: Secure Files, Reimbursement & Employee Loans Types
+// =============================================================================
+export interface StoredFileItem {
+  id: string
+  entityType: string
+  ownerEmployeeId?: string | null
+  originalFileName: string
+  contentType: string
+  fileSizeBytes: number
+  sha256Hash: string
+  createdAt: string
+}
+
+export interface ReimbursementTypeItem {
+  id: string
+  code: string
+  name: string
+  limitPeriod: string
+  defaultLimitAmount: number
+  requiresReceipt: boolean
+  maxBackdateDays: number
+  disbursementMode: string
+  salaryComponentId?: string | null
+  isTaxablePph21: boolean
+  isActive: boolean
+}
+
+export interface ReimbursementQuotaItem {
+  employeeId: string
+  reimbursementTypeId: string
+  typeCode: string
+  typeName: string
+  limitPeriod: string
+  disbursementMode: string
+  requiresReceipt: boolean
+  quotaLimit: number
+  usedAmount: number
+  pendingReserved: number
+  remainingAmount: number
+}
+
+export interface ReimbursementClaimItem {
+  id: string
+  documentNumber: string
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  reimbursementTypeId: string
+  typeCode: string
+  typeName: string
+  claimDate: string
+  totalClaimedAmount: number
+  totalApprovedAmount: number
+  disbursementMode: string
+  paymentStatus: string
+  payrollRunId?: string | null
+  paidAtUtc?: string | null
+  paidReference?: string | null
+  notes?: string | null
+  approvalStatus: ApprovalStatus
+  currentStepOrder: number
+  totalSteps: number
+  approvalInstanceId?: string | null
+  statusRemarks?: string | null
+  canCurrentUserApprove: boolean
+}
+
+export interface ReimbursementReceiptItem {
+  id: string
+  transactionDate: string
+  merchantName: string
+  receiptNumber?: string | null
+  description: string
+  claimedAmount: number
+  approvedAmount: number
+  receiptFileId?: string | null
+  reviewerRemarks?: string | null
+}
+
+export interface ReimbursementClaimDetail {
+  claim: ReimbursementClaimItem
+  items: ReimbursementReceiptItem[]
+}
+
+export interface LoanPolicyItem {
+  id: string
+  code: string
+  name: string
+  maxLoanAmount: number
+  maxLoanMultiplierOfBasic: number
+  maxTenorMonths: number
+  minTenureMonths: number
+  allowedEmploymentTypes: string
+  interestType: string
+  annualInterestRatePercent: number
+  maxDsrPercent: number
+  deductionComponentId?: string | null
+  isActive: boolean
+}
+
+export interface LoanInstallmentItem {
+  id: string
+  installmentNumber: number
+  dueYearMonth: string
+  principalComponent: number
+  interestComponent: number
+  totalAmount: number
+  balanceAfter: number
+  status: string
+  paidInPayrollRunId?: string | null
+  paidAtUtc?: string | null
+  notes?: string | null
+}
+
+export interface LoanSimulationResult {
+  principalAmount: number
+  interestType: string
+  annualInterestRatePercent: number
+  tenorMonths: number
+  totalInterestAmount: number
+  totalRepayableAmount: number
+  monthlyInstallmentAmount: number
+  fixedWage: number
+  existingMonthlyInstallments: number
+  dsrPercent: number
+  maxDsrPercent: number
+  isEligible: boolean
+  ineligibilityReason?: string | null
+  schedule: LoanInstallmentItem[]
+}
+
+export interface EmployeeLoanItem {
+  id: string
+  documentNumber: string
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  loanPolicyId: string
+  policyCode: string
+  policyName: string
+  principalAmount: number
+  interestType: string
+  annualInterestRatePercent: number
+  tenorMonths: number
+  totalInterestAmount: number
+  totalRepayableAmount: number
+  monthlyInstallmentAmount: number
+  startDeductionYearMonth: string
+  reason: string
+  loanStatus: string
+  disbursedAtUtc?: string | null
+  disbursedBy?: string | null
+  remainingBalance: number
+  recurringAdjustmentId?: string | null
+  approvalStatus: ApprovalStatus
+  currentStepOrder: number
+  totalSteps: number
+  approvalInstanceId?: string | null
+  statusRemarks?: string | null
+  canCurrentUserApprove: boolean
+}
+
+export interface EmployeeLoanDetail {
+  loan: EmployeeLoanItem
+  installments: LoanInstallmentItem[]
+}
