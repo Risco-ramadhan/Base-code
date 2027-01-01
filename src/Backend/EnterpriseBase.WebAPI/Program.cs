@@ -11,6 +11,7 @@ using EnterpriseBase.Infrastructure.Persistence;
 using EnterpriseBase.Infrastructure.Persistence.Dapper;
 using EnterpriseBase.WebAPI.Middleware;
 using EnterpriseBase.WebAPI.Security;
+using EnterpriseBase.WebAPI.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
@@ -69,6 +70,7 @@ builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, clientConfig);
+builder.Services.AddHostedService<TimeEngineBackgroundService>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

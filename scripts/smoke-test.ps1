@@ -41,9 +41,35 @@ $newToken = ($refreshResp.Content | ConvertFrom-Json).data.accessToken
 if (-not $newToken) { throw "Cookie-based token refresh failed" }
 $headers = @{ Authorization = "Bearer $newToken" }
 
-Write-Host "6. Verifying Purchase Requests list & Audit Trail contains auth events..."
+Write-Host "6. Verifying Purchase Requests, HRIS Core & Phase 2 Time endpoints, & Audit Trail..."
 $prs = Invoke-RestMethod -Uri "$BaseUrl/api/v1/purchase-requests?page=1&pageSize=5" -Headers $headers
 if (-not $prs.success) { throw "Purchase Requests query failed" }
+$emps = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/employees?page=1&pageSize=10" -Headers $headers
+if (-not $emps.success -or $emps.data.counts.total -lt 3) { throw "HRIS employees query failed" }
+$myEmp = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/employees/me" -Headers $headers
+if (-not $myEmp.success -or -not $myEmp.data.employeeNumber) { throw "HRIS ESS /employees/me failed" }
+$orgUnits = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/org-units" -Headers $headers
+if (-not $orgUnits.success -or $orgUnits.data.Count -lt 3) { throw "HRIS org-units failed" }
+$customFields = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/custom-fields" -Headers $headers
+if (-not $customFields.success) { throw "HRIS custom-fields failed" }
+
+$today = (Get-Date).ToString("yyyy-MM-dd")
+$weekAgo = (Get-Date).AddDays(-6).ToString("yyyy-MM-dd")
+$shifts = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/shifts" -Headers $headers
+if (-not $shifts.success -or $shifts.data.Count -lt 4) { throw "HRIS shifts failed" }
+$scheds = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/work-schedules" -Headers $headers
+if (-not $scheds.success -or $scheds.data.Count -lt 2) { throw "HRIS work-schedules failed" }
+$roster = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/roster?fromDate=$weekAgo&toDate=$today" -Headers $headers
+if (-not $roster.success -or $roster.data.Count -lt 3) { throw "HRIS roster matrix failed" }
+$daily = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/attendance/daily?fromDate=$weekAgo&toDate=$today" -Headers $headers
+if (-not $daily.success) { throw "HRIS attendance daily failed" }
+$leaveBal = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/leave/balances" -Headers $headers
+if (-not $leaveBal.success) { throw "HRIS leave balances failed" }
+$otPol = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/overtime/policies" -Headers $headers
+if (-not $otPol.success -or $otPol.data.Count -lt 2) { throw "HRIS overtime policies failed" }
+$devices = Invoke-RestMethod -Uri "$BaseUrl/api/v1/hris/attendance/devices" -Headers $headers
+if (-not $devices.success -or $devices.data.Count -lt 1) { throw "HRIS devices failed" }
+
 $audits = Invoke-RestMethod -Uri "$BaseUrl/api/v1/audit-logs?page=1&pageSize=10" -Headers $headers
 if ($audits.data.totalCount -lt 1) { throw "Audit Trail did not record login event" }
 

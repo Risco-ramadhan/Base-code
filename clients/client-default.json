@@ -34,7 +34,9 @@
       "AuditTrail": true,
       "SystemSettings": true,
       "ApprovalWorkflow": true,
-      "PurchaseRequests": true
+      "PurchaseRequests": true,
+      "HrisCore": true,
+      "HrisTime": true
     },
     "FeatureFlags": {
       "AllowSelfRegistration": false,

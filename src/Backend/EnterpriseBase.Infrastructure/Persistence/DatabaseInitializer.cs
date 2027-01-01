@@ -4,6 +4,7 @@ using EnterpriseBase.Application.Common.Settings;
 using EnterpriseBase.Domain.Constants;
 using EnterpriseBase.Domain.Entities;
 using EnterpriseBase.Infrastructure.Persistence.Dapper;
+using EnterpriseBase.Infrastructure.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -14,6 +15,7 @@ public sealed class DatabaseInitializer(
     DatabaseMigrationRunner migrationRunner,
     IOptions<ClientConfigurationOptions> clientOptions,
     IPasswordHasher passwordHasher,
+    AttendanceRecalculationService recalcService,
     ILogger<DatabaseInitializer> logger)
 {
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
@@ -34,6 +36,8 @@ public sealed class DatabaseInitializer(
             var roles = await SeedRolesAsync(menus, cancellationToken);
             await SeedInitialUsersAsync(config, roles, cancellationToken);
             await SeedDefaultApprovalRulesAndSamplesAsync(menus, roles, cancellationToken);
+            await SeedHrisCoreAsync(config, cancellationToken);
+            await SeedHrisTimeAsync(menus, roles, cancellationToken);
         }
     }
 
@@ -105,6 +109,90 @@ public sealed class DatabaseInitializer(
                 PermissionCode = Permissions.PurchaseRequests.View, RequiredModule = ClientModules.PurchaseRequests,
                 BadgeText = "2-STEP", BadgeColor = "success", SortOrder = 6, IsVisible = true, IsSystemMenu = true,
                 RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_EMPLOYEES", Title = "Employees", SectionTitle = "HRIS & ORGANIZATION",
+                Icon = "mdi-badge-account-horizontal-outline", RoutePath = "/hris/employees",
+                PermissionCode = Permissions.Hris.EmployeesView, RequiredModule = ClientModules.HrisCore,
+                SortOrder = 7, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_ORGANIZATION", Title = "Organization", SectionTitle = "HRIS & ORGANIZATION",
+                Icon = "mdi-sitemap-outline", RoutePath = "/hris/organization",
+                PermissionCode = Permissions.Hris.OrgView, RequiredModule = ClientModules.HrisCore,
+                SortOrder = 8, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_CUSTOM_FIELDS", Title = "Custom Fields", SectionTitle = "HRIS & ORGANIZATION",
+                Icon = "mdi-form-textbox", RoutePath = "/hris/custom-fields",
+                PermissionCode = Permissions.Hris.CustomFieldsManage, RequiredModule = ClientModules.HrisCore,
+                SortOrder = 9, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_DELEGATIONS", Title = "Delegations", SectionTitle = "HRIS & ORGANIZATION",
+                Icon = "mdi-account-switch-outline", RoutePath = "/hris/delegations",
+                PermissionCode = Permissions.Hris.DelegationsManage, RequiredModule = ClientModules.HrisCore,
+                SortOrder = 9, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_ATTENDANCE", Title = "Attendance", SectionTitle = "TIME & ATTENDANCE",
+                Icon = "mdi-clock-check-outline", RoutePath = "/hris/attendance",
+                PermissionCode = Permissions.HrisTime.TimeView, RequiredModule = ClientModules.HrisTime,
+                SortOrder = 10, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_SHIFTS", Title = "Shifts & Roster", SectionTitle = "TIME & ATTENDANCE",
+                Icon = "mdi-calendar-clock-outline", RoutePath = "/hris/shifts",
+                PermissionCode = Permissions.HrisTime.TimeView, RequiredModule = ClientModules.HrisTime,
+                SortOrder = 11, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_LEAVE", Title = "Leave & TOIL", SectionTitle = "TIME & ATTENDANCE",
+                Icon = "mdi-calendar-account-outline", RoutePath = "/hris/leave",
+                PermissionCode = Permissions.HrisTime.LeaveView, RequiredModule = ClientModules.HrisTime,
+                SortOrder = 12, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_OVERTIME", Title = "Overtime (SPL)", SectionTitle = "TIME & ATTENDANCE",
+                Icon = "mdi-timer-plus-outline", RoutePath = "/hris/overtime",
+                PermissionCode = Permissions.HrisTime.OvertimeView, RequiredModule = ClientModules.HrisTime,
+                SortOrder = 13, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_DEVICES", Title = "Devices & Sync", SectionTitle = "TIME & ATTENDANCE",
+                Icon = "mdi-fingerprint", RoutePath = "/hris/devices",
+                PermissionCode = Permissions.HrisTime.ManageDevices, RequiredModule = ClientModules.HrisTime,
+                SortOrder = 14, IsVisible = true, IsSystemMenu = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_ATTENDANCE_CORRECTIONS", Title = "Attendance Corrections", SectionTitle = "TIME & ATTENDANCE",
+                Icon = "mdi-clock-edit-outline", RoutePath = "/hris/attendance",
+                PermissionCode = Permissions.HrisTime.TimeView, RequiredModule = ClientModules.HrisTime,
+                SortOrder = 15, IsVisible = false, IsSystemMenu = true, RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_LEAVE_REQUESTS", Title = "Leave Requests", SectionTitle = "TIME & ATTENDANCE",
+                Icon = "mdi-calendar-check-outline", RoutePath = "/hris/leave",
+                PermissionCode = Permissions.HrisTime.LeaveView, RequiredModule = ClientModules.HrisTime,
+                SortOrder = 16, IsVisible = false, IsSystemMenu = true, RequiresApproval = true
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "HRIS_OVERTIME_REQUESTS", Title = "Overtime Requests", SectionTitle = "TIME & ATTENDANCE",
+                Icon = "mdi-timer-check-outline", RoutePath = "/hris/overtime",
+                PermissionCode = Permissions.HrisTime.OvertimeView, RequiredModule = ClientModules.HrisTime,
+                SortOrder = 17, IsVisible = false, IsSystemMenu = true, RequiresApproval = true
             },
             new()
             {
@@ -203,7 +291,7 @@ public sealed class DatabaseInitializer(
             new CommandDefinition("SELECT * FROM AppRoles WHERE IsDeleted = 0;", transaction: scope.Transaction, cancellationToken: ct)))
             .ToDictionary(r => r.Code, StringComparer.OrdinalIgnoreCase);
 
-        async Task<AppRole> EnsureRoleAsync(string code, string name, string desc, string color, bool isSystem, bool isDefault)
+        async Task<AppRole> EnsureRoleAsync(string code, string name, string desc, string color, bool isSystem, bool isDefault, string dataScope)
         {
             if (existingRoles.TryGetValue(code, out var found))
                 return found;
@@ -215,6 +303,7 @@ public sealed class DatabaseInitializer(
                 Name = name,
                 Description = desc,
                 AccentColor = color,
+                DataScope = dataScope,
                 IsSystemRole = isSystem,
                 IsDefault = isDefault,
                 CreatedAt = now,
@@ -223,9 +312,9 @@ public sealed class DatabaseInitializer(
 
             await scope.Connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO AppRoles
-                    (Id, Code, Name, Description, AccentColor, IsSystemRole, IsDefault, CreatedAt, CreatedBy, IsDeleted)
+                    (Id, Code, Name, Description, AccentColor, DataScope, IsSystemRole, IsDefault, CreatedAt, CreatedBy, IsDeleted)
                 VALUES
-                    (@Id, @Code, @Name, @Description, @AccentColor, @IsSystemRole, @IsDefault, @CreatedAt, @CreatedBy, 0);
+                    (@Id, @Code, @Name, @Description, @AccentColor, @DataScope, @IsSystemRole, @IsDefault, @CreatedAt, @CreatedBy, 0);
                 """, role, scope.Transaction, cancellationToken: ct));
 
             existingRoles[code] = role;
@@ -234,15 +323,15 @@ public sealed class DatabaseInitializer(
 
         var superAdminRole = await EnsureRoleAsync("SUPER_ADMIN", "Super Administrator",
             "Unrestricted platform administrator with full RBAC, menu, approval, audit, and system access.",
-            "#8C57FF", true, false);
+            "#1E3A5F", true, false, RoleDataScopes.All);
 
         var adminRole = await EnsureRoleAsync("ADMIN", "Tenant Admin",
-            "Operational administrator managing users, roles, Step-1 approvals, and inspecting activity logs.",
-            "#16B1FF", true, false);
+            "Operational administrator managing users, HR records, Step-1 approvals, and activity logs.",
+            "#0369A1", true, false, RoleDataScopes.All);
 
         var staffRole = await EnsureRoleAsync("STAFF", "Standard Staff",
-            "Standard user able to create & submit draft documents and track submission progress.",
-            "#56CA00", false, true);
+            "Standard employee with self-service profile visibility and document submission rights.",
+            "#15803D", false, true, RoleDataScopes.SelfOnly);
 
         var existingRolePerms = (await scope.Connection.QueryAsync<(Guid RoleId, Guid PermissionId)>(
             new CommandDefinition("SELECT RoleId, PermissionId FROM AppRolePermissions;", transaction: scope.Transaction, cancellationToken: ct)))
@@ -283,6 +372,13 @@ public sealed class DatabaseInitializer(
             Permissions.Approvals.ViewInbox, Permissions.Approvals.Act,
             Permissions.PurchaseRequests.View, Permissions.PurchaseRequests.Create, Permissions.PurchaseRequests.Edit,
             Permissions.PurchaseRequests.Delete, Permissions.PurchaseRequests.Submit, Permissions.PurchaseRequests.Void,
+            Permissions.Hris.OrgView, Permissions.Hris.OrgManage,
+            Permissions.Hris.EmployeesView, Permissions.Hris.EmployeesCreate, Permissions.Hris.EmployeesEdit,
+            Permissions.Hris.EmployeesManageAssignments, Permissions.Hris.DelegationsManage,
+            Permissions.HrisTime.TimeView, Permissions.HrisTime.ManageShifts, Permissions.HrisTime.ManageAttendance,
+            Permissions.HrisTime.LockAttendance, Permissions.HrisTime.ManageDevices,
+            Permissions.HrisTime.LeaveView, Permissions.HrisTime.LeaveRequest, Permissions.HrisTime.LeaveManagePolicies, Permissions.HrisTime.LeaveAdjustBalance,
+            Permissions.HrisTime.OvertimeView, Permissions.HrisTime.OvertimeRequest, Permissions.HrisTime.OvertimeManagePolicies,
             Permissions.AuditLogs.View,
             Permissions.ClientConfig.View
         };
@@ -291,7 +387,10 @@ public sealed class DatabaseInitializer(
 
         var adminMenuCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "DASHBOARD", "APPROVAL_INBOX", "PURCHASE_REQUESTS", "USERS", "ROLES", "AUDIT_LOGS", "CLIENT_PROFILE"
+            "DASHBOARD", "APPROVAL_INBOX", "PURCHASE_REQUESTS",
+            "HRIS_EMPLOYEES", "HRIS_ORGANIZATION", "HRIS_DELEGATIONS",
+            "HRIS_ATTENDANCE", "HRIS_SHIFTS", "HRIS_LEAVE", "HRIS_OVERTIME", "HRIS_DEVICES",
+            "USERS", "ROLES", "AUDIT_LOGS", "CLIENT_PROFILE"
         };
         foreach (var m in menus.Where(x => adminMenuCodes.Contains(x.Code)))
             await GrantMenuAsync(adminRole.Id, m.Id);
@@ -303,14 +402,20 @@ public sealed class DatabaseInitializer(
             Permissions.Users.View,
             Permissions.Approvals.ViewInbox,
             Permissions.PurchaseRequests.View, Permissions.PurchaseRequests.Create,
-            Permissions.PurchaseRequests.Edit, Permissions.PurchaseRequests.Delete, Permissions.PurchaseRequests.Submit
+            Permissions.PurchaseRequests.Edit, Permissions.PurchaseRequests.Delete, Permissions.PurchaseRequests.Submit,
+            Permissions.Hris.EmployeesView, Permissions.Hris.OrgView,
+            Permissions.HrisTime.TimeView, Permissions.HrisTime.LeaveView, Permissions.HrisTime.LeaveRequest,
+            Permissions.HrisTime.OvertimeView, Permissions.HrisTime.OvertimeRequest
         };
         foreach (var p in allPermissions.Where(x => staffPermCodes.Contains(x.Code)))
             await GrantPermissionAsync(staffRole.Id, p.Id);
 
         var staffMenuCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "DASHBOARD", "APPROVAL_INBOX", "PURCHASE_REQUESTS", "USERS"
+            "DASHBOARD", "APPROVAL_INBOX", "PURCHASE_REQUESTS",
+            "HRIS_EMPLOYEES", "HRIS_ORGANIZATION",
+            "HRIS_ATTENDANCE", "HRIS_SHIFTS", "HRIS_LEAVE", "HRIS_OVERTIME",
+            "USERS"
         };
         foreach (var m in menus.Where(x => staffMenuCodes.Contains(x.Code)))
             await GrantMenuAsync(staffRole.Id, m.Id);
@@ -637,5 +742,539 @@ public sealed class DatabaseInitializer(
 
         await scope.CommitAsync(ct);
         logger.LogInformation("Seeded 5 sample Purchase Requests demonstrating Draft, Pending, Approved, Rejected, and Void lifecycles.");
+    }
+
+    private async Task SeedHrisCoreAsync(ClientConfigurationOptions config, CancellationToken ct)
+    {
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
+
+        // Ensure existing STAFF role defaults to SelfOnly if migrated from 0001
+        await scope.Connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE AppRoles SET DataScope = @Scope WHERE Code = 'STAFF' AND DataScope = 'All';",
+            new { Scope = RoleDataScopes.SelfOnly }, scope.Transaction, cancellationToken: ct));
+
+        var hasEntities = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM HrisLegalEntities WHERE IsDeleted = 0;",
+            transaction: scope.Transaction, cancellationToken: ct));
+        if (hasEntities > 0)
+        {
+            await scope.CommitAsync(ct);
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(now);
+
+        // 1. Legal Entity
+        var legalEntityId = Guid.NewGuid();
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisLegalEntities (Id, Code, Name, TaxId, Address, IsDefault, IsActive, CreatedAt, CreatedBy, IsDeleted)
+            VALUES (@Id, @Code, @Name, @TaxId, @Address, 1, 1, @Now, 'SYSTEM', 0);
+            """,
+            new
+            {
+                Id = legalEntityId,
+                Code = config.ClientCode,
+                Name = config.ClientName,
+                TaxId = "01.234.567.8-012.000",
+                Address = "Jl. Jenderal Sudirman Kav. 52-53, Jakarta Selatan",
+                Now = now
+            }, scope.Transaction, cancellationToken: ct));
+
+        // 2. Work Locations (Office + Plant with geofence & timezone)
+        var hqLocId = Guid.NewGuid();
+        var plantLocId = Guid.NewGuid();
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisWorkLocations
+                (Id, LegalEntityId, Code, Name, Address, TimeZone, Latitude, Longitude, GeofenceRadiusMeters, IsActive, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@Id1, @LeId, 'HO-JKT', 'Head Office Jakarta', 'SCBD Lot 10, Jakarta Selatan', 'Asia/Jakarta', -6.225014, 106.809120, 150, 1, @Now, 'SYSTEM', 0),
+                (@Id2, @LeId, 'PLT-CKR', 'Manufacturing Plant Cikarang', 'Kawasan Industri Jababeka II, Bekasi', 'Asia/Jakarta', -6.298120, 107.152410, 300, 1, @Now, 'SYSTEM', 0);
+            """, new { Id1 = hqLocId, Id2 = plantLocId, LeId = legalEntityId, Now = now }, scope.Transaction, cancellationToken: ct));
+
+        // 3. Dynamic Org Unit Types
+        var typeDirId = Guid.NewGuid();
+        var typeDivId = Guid.NewGuid();
+        var typeDeptId = Guid.NewGuid();
+        var typeTeamId = Guid.NewGuid();
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisOrgUnitTypes (Id, Code, Name, LevelOrder, IsActive, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@T1, 'DIRECTORATE', 'Directorate', 1, 1, @Now, 'SYSTEM', 0),
+                (@T2, 'DIVISION', 'Division', 2, 1, @Now, 'SYSTEM', 0),
+                (@T3, 'DEPARTMENT', 'Department', 3, 1, @Now, 'SYSTEM', 0),
+                (@T4, 'TEAM', 'Team / Unit', 4, 1, @Now, 'SYSTEM', 0);
+            """, new { T1 = typeDirId, T2 = typeDivId, T3 = typeDeptId, T4 = typeTeamId, Now = now }, scope.Transaction, cancellationToken: ct));
+
+        // 4. Org Units Tree
+        var ouExecId = Guid.NewGuid();
+        var ouOpsId = Guid.NewGuid();
+        var ouTechId = Guid.NewGuid();
+        var ouEngId = Guid.NewGuid();
+        var ouHrId = Guid.NewGuid();
+        var effDate = new DateOnly(2024, 1, 1);
+
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisOrgUnits
+                (Id, ParentId, OrgUnitTypeId, LegalEntityId, Code, Name, CostCenterCode, HierarchyPath, EffectiveFrom, IsActive, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@Exec, NULL, @TDir, @LeId, 'EXEC', 'Executive Office', 'CC-100', '/EXEC/', @Eff, 1, @Now, 'SYSTEM', 0),
+                (@Ops, @Exec, @TDiv, @LeId, 'OPS', 'Operations & Corporate Services', 'CC-200', '/EXEC/OPS/', @Eff, 1, @Now, 'SYSTEM', 0),
+                (@Tech, @Exec, @TDiv, @LeId, 'TECH', 'Technology & Engineering', 'CC-300', '/EXEC/TECH/', @Eff, 1, @Now, 'SYSTEM', 0),
+                (@Eng, @Tech, @TDept, @LeId, 'ENG', 'Platform Engineering', 'CC-310', '/EXEC/TECH/ENG/', @Eff, 1, @Now, 'SYSTEM', 0),
+                (@Hr, @Ops, @TDept, @LeId, 'HRGA', 'People & General Affairs', 'CC-210', '/EXEC/OPS/HRGA/', @Eff, 1, @Now, 'SYSTEM', 0);
+            """,
+            new
+            {
+                Exec = ouExecId, Ops = ouOpsId, Tech = ouTechId, Eng = ouEngId, Hr = ouHrId,
+                TDir = typeDirId, TDiv = typeDivId, TDept = typeDeptId, LeId = legalEntityId, Eff = effDate, Now = now
+            }, scope.Transaction, cancellationToken: ct));
+
+        // 5. Job Grades
+        var gStaffId = Guid.NewGuid();
+        var gSrId = Guid.NewGuid();
+        var gMgrId = Guid.NewGuid();
+        var gExecId = Guid.NewGuid();
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisJobGrades (Id, Code, Name, LevelRank, MinSalary, MaxSalary, Description, IsActive, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@G1, 'G1', 'Associate / Operator', 1, 5500000, 9000000, 'Entry & operational level', 1, @Now, 'SYSTEM', 0),
+                (@G2, 'G2', 'Senior Specialist', 2, 9000000, 16000000, 'Experienced individual contributor', 1, @Now, 'SYSTEM', 0),
+                (@G3, 'G3', 'Manager', 3, 16000000, 30000000, 'Department / operations manager', 1, @Now, 'SYSTEM', 0),
+                (@G4, 'G4', 'Director / Executive', 4, 30000000, 65000000, 'Executive leadership', 1, @Now, 'SYSTEM', 0);
+            """, new { G1 = gStaffId, G2 = gSrId, G3 = gMgrId, G4 = gExecId, Now = now }, scope.Transaction, cancellationToken: ct));
+
+        // 6. Job Positions
+        var posDirId = Guid.NewGuid();
+        var posMgrId = Guid.NewGuid();
+        var posEngId = Guid.NewGuid();
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisJobPositions (Id, Code, Title, DefaultOrgUnitId, DefaultJobGradeId, IsActive, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@P1, 'DIR-EXEC', 'Managing Director', @OuExec, @G4, 1, @Now, 'SYSTEM', 0),
+                (@P2, 'MGR-OPS', 'Operations Manager', @OuOps, @G3, 1, @Now, 'SYSTEM', 0),
+                (@P3, 'SPEC-ENG', 'Platform Specialist', @OuEng, @G2, 1, @Now, 'SYSTEM', 0);
+            """, new { P1 = posDirId, P2 = posMgrId, P3 = posEngId, OuExec = ouExecId, OuOps = ouOpsId, OuEng = ouEngId, G4 = gExecId, G3 = gMgrId, G2 = gSrId, Now = now },
+            scope.Transaction, cancellationToken: ct));
+
+        // 7. Sample Custom Field Definitions (Flexible per client)
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisCustomFieldDefinitions
+                (Id, EntityType, FieldKey, Label, SectionName, DataType, OptionsJson, IsRequired, IsVisibleInList, SortOrder, IsActive, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@C1, 'Employee', 'uniform_size', 'Uniform Size', 'Operations & Safety', 'Select', '["S","M","L","XL","XXL"]', 0, 0, 10, 1, @Now, 'SYSTEM', 0),
+                (@C2, 'Employee', 'emergency_contact', 'Emergency Contact', 'Personal & Safety', 'Text', NULL, 0, 0, 20, 1, @Now, 'SYSTEM', 0),
+                (@C3, 'Employee', 'k3_certified', 'HSE / K3 Certified', 'Operations & Safety', 'Boolean', NULL, 0, 1, 30, 1, @Now, 'SYSTEM', 0);
+            """, new { C1 = Guid.NewGuid(), C2 = Guid.NewGuid(), C3 = Guid.NewGuid(), Now = now }, scope.Transaction, cancellationToken: ct));
+
+        // 8. Link seeded users into Employee hierarchy (Budi -> Nadia -> SuperAdmin)
+        var users = (await scope.Connection.QueryAsync<(Guid Id, string Username, string Email, string FullName)>(new CommandDefinition(
+            "SELECT Id, Username, Email, FullName FROM AppUsers WHERE IsDeleted = 0;",
+            transaction: scope.Transaction, cancellationToken: ct))).ToList();
+
+        var superUser = users.FirstOrDefault(u => u.Email.Equals(config.InitialSuperAdmin.Email, StringComparison.OrdinalIgnoreCase));
+        var mgrUser = users.FirstOrDefault(u => u.Username.Equals("ops.admin", StringComparison.OrdinalIgnoreCase));
+        var staffUser = users.FirstOrDefault(u => u.Username.Equals("budi.staff", StringComparison.OrdinalIgnoreCase));
+
+        Guid? empExecId = null;
+        Guid? empMgrId = null;
+
+        async Task<Guid> InsertEmpAsync(
+            string empNo, string pin, Guid? userId, string fullName, string? email, string phone,
+            string gender, string natId, string taxId, string ptkp, string bankAcc,
+            DateOnly joinDate, string status, string empType, string customJson,
+            Guid orgUnitId, Guid locId, Guid posId, Guid gradeId, Guid? directMgrId,
+            string contractNo, DateOnly? contractEnd)
+        {
+            var empId = Guid.NewGuid();
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisEmployees
+                    (Id, EmployeeNumber, AttendanceDevicePin, UserId, FullName, Email, Phone, Gender,
+                     NationalId, TaxId, PtkpStatus, BankName, BankAccountNumber, BankAccountHolder,
+                     JoinDate, EmploymentStatus, EmploymentType, CustomAttributesJson, CreatedAt, CreatedBy, IsDeleted)
+                VALUES
+                    (@Id, @EmpNo, @Pin, @UserId, @FullName, @Email, @Phone, @Gender,
+                     @NatId, @TaxId, @Ptkp, 'Bank Mandiri', @BankAcc, @FullName,
+                     @JoinDate, @Status, @EmpType, @CustomJson, @Now, 'SYSTEM', 0);
+                """,
+                new
+                {
+                    Id = empId, EmpNo = empNo, Pin = pin, UserId = userId, FullName = fullName, Email = email,
+                    Phone = phone, Gender = gender, NatId = natId, TaxId = taxId, Ptkp = ptkp, BankAcc = bankAcc,
+                    JoinDate = joinDate, Status = status, EmpType = empType, CustomJson = customJson, Now = now
+                }, scope.Transaction, cancellationToken: ct));
+
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisEmployeeAssignments
+                    (Id, EmployeeId, EffectiveFrom, EffectiveTo, ChangeReason, LegalEntityId, OrgUnitId,
+                     WorkLocationId, JobPositionId, JobGradeId, DirectManagerEmployeeId, Notes, CreatedAt, CreatedBy, IsDeleted)
+                VALUES
+                    (@Id, @EmpId, @JoinDate, NULL, 'Hire', @LeId, @OrgId, @LocId, @PosId, @GradeId, @MgrId,
+                     'Initial assignment', @Now, 'SYSTEM', 0);
+                """,
+                new
+                {
+                    Id = Guid.NewGuid(), EmpId = empId, JoinDate = joinDate, LeId = legalEntityId,
+                    OrgId = orgUnitId, LocId = locId, PosId = posId, GradeId = gradeId, MgrId = directMgrId, Now = now
+                }, scope.Transaction, cancellationToken: ct));
+
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisEmployeeContracts
+                    (Id, EmployeeId, ContractNumber, ContractType, StartDate, EndDate, Status, CreatedAt, CreatedBy, IsDeleted)
+                VALUES
+                    (@Id, @EmpId, @No, @Type, @Start, @End, 'Active', @Now, 'SYSTEM', 0);
+                """,
+                new { Id = Guid.NewGuid(), EmpId = empId, No = contractNo, Type = empType, Start = joinDate, End = contractEnd, Now = now },
+                scope.Transaction, cancellationToken: ct));
+
+            return empId;
+        }
+
+        if (superUser.Id != Guid.Empty)
+        {
+            empExecId = await InsertEmpAsync(
+                "EMP-0001", "1001", superUser.Id, superUser.FullName, superUser.Email, "+62-811-0000-001",
+                "Male", "3171010101850001", "08.111.222.3-012.000", "K/2", "1240008812341",
+                new DateOnly(2022, 1, 10), "Active", "PKWTT",
+                "{\"uniform_size\":\"L\",\"emergency_contact\":\"+62-811-9900-001\",\"k3_certified\":true}",
+                ouExecId, hqLocId, posDirId, gExecId, null, "PKWTT/2022/0001", null);
+
+            await scope.Connection.ExecuteAsync(new CommandDefinition(
+                "UPDATE HrisOrgUnits SET HeadEmployeeId = @HeadId WHERE Id IN (@Exec, @Tech);",
+                new { HeadId = empExecId.Value, Exec = ouExecId, Tech = ouTechId }, scope.Transaction, cancellationToken: ct));
+        }
+
+        if (mgrUser.Id != Guid.Empty)
+        {
+            empMgrId = await InsertEmpAsync(
+                "EMP-0002", "1002", mgrUser.Id, mgrUser.FullName, mgrUser.Email, "+62-812-3456-7890",
+                "Female", "3171055204900002", "09.222.333.4-012.000", "K/1", "1240008856782",
+                new DateOnly(2023, 3, 1), "Active", "PKWTT",
+                "{\"uniform_size\":\"M\",\"emergency_contact\":\"+62-812-8800-002\",\"k3_certified\":true}",
+                ouOpsId, hqLocId, posMgrId, gMgrId, empExecId, "PKWTT/2023/0012", null);
+
+            await scope.Connection.ExecuteAsync(new CommandDefinition(
+                "UPDATE HrisOrgUnits SET HeadEmployeeId = @HeadId WHERE Id IN (@Ops, @Hr, @Eng);",
+                new { HeadId = empMgrId.Value, Ops = ouOpsId, Hr = ouHrId, Eng = ouEngId }, scope.Transaction, cancellationToken: ct));
+        }
+
+        if (staffUser.Id != Guid.Empty)
+        {
+            await InsertEmpAsync(
+                "EMP-0003", "1003", staffUser.Id, staffUser.FullName, staffUser.Email, "+62-813-9876-5432",
+                "Male", "3275021807960003", "10.333.444.5-012.000", "TK/0", "1240008890123",
+                new DateOnly(2025, 6, 1), "Active", "PKWT",
+                "{\"uniform_size\":\"L\",\"emergency_contact\":\"+62-813-7700-003\",\"k3_certified\":false}",
+                ouEngId, plantLocId, posEngId, gSrId, empMgrId, "PKWT/2025/0045", today.AddDays(38));
+        }
+
+        await scope.CommitAsync(ct);
+        logger.LogInformation("Seeded HRIS Phase 1 Core data (LegalEntity, WorkLocations, OrgTree, Grades, Positions, CustomFields, and linked Employees).");
+    }
+
+    private async Task SeedHrisTimeAsync(List<AppMenu> menus, Dictionary<string, AppRole> roles, CancellationToken ct)
+    {
+        await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
+        var now = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(now);
+
+        // 1. Seed default DirectManager (fallback ADMIN) approval rules for Phase 2 workflows
+        var workflowMenuCodes = new[] { "HRIS_ATTENDANCE_CORRECTIONS", "HRIS_LEAVE_REQUESTS", "HRIS_OVERTIME_REQUESTS" };
+        var adminRoleId = roles.TryGetValue("ADMIN", out var admRole) ? admRole.Id : roles["SUPER_ADMIN"].Id;
+
+        foreach (var code in workflowMenuCodes)
+        {
+            var menu = menus.FirstOrDefault(m => m.Code.Equals(code, StringComparison.OrdinalIgnoreCase));
+            if (menu is null) continue;
+
+            var existingSteps = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT COUNT(1) FROM MenuApprovalSteps WHERE MenuId = @MenuId;",
+                new { MenuId = menu.Id }, scope.Transaction, cancellationToken: ct));
+
+            if (existingSteps == 0)
+            {
+                await scope.Connection.ExecuteAsync(new CommandDefinition(
+                    "UPDATE AppMenus SET RequiresApproval = 1 WHERE Id = @MenuId;",
+                    new { MenuId = menu.Id }, scope.Transaction, cancellationToken: ct));
+
+                await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO MenuApprovalSteps
+                        (Id, MenuId, StepOrder, StepName, ApproverType, ApproverRoleId, ApproverUserId, IsMandatory)
+                    VALUES
+                        (@Id, @MenuId, 1, 'Direct Manager Approval', 'DirectManager', @FallbackRoleId, NULL, 1);
+                    """,
+                    new { Id = Guid.NewGuid(), MenuId = menu.Id, FallbackRoleId = adminRoleId },
+                    scope.Transaction, cancellationToken: ct));
+            }
+        }
+
+        // Guard idempotent Phase 2 master/sample seed
+        var shiftCount = await scope.Connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM HrisShiftDefinitions WHERE IsDeleted = 0;",
+            transaction: scope.Transaction, cancellationToken: ct));
+        if (shiftCount > 0)
+        {
+            await scope.CommitAsync(ct);
+            return;
+        }
+
+        // 2. Seed 4 Shifts (incl. Cross-Midnight)
+        var regShiftId = Guid.NewGuid();
+        var morningShiftId = Guid.NewGuid();
+        var afternoonShiftId = Guid.NewGuid();
+        var nightShiftId = Guid.NewGuid();
+
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisShiftDefinitions
+                (Id, Code, Name, ShiftMode, StartTime, EndTime, IsCrossMidnight, CoreStartTime, CoreEndTime,
+                 RequiredWorkMinutes, BreakMinutes, AutoDeductBreakAfterMinutes, CheckInWindowBeforeMinutes,
+                 CheckOutWindowAfterMinutes, LateGraceMinutes, EarlyLeaveGraceMinutes, HalfDayThresholdMinutes,
+                 IsNightShift, ColorHex, IsActive, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@S1, 'REG-5D', 'Regular Office (08:30-17:30)', 'Fixed', '08:30', '17:30', 0, NULL, NULL, 480, 60, 300, 180, 360, 10, 5, 240, 0, '#1E3A5F', 1, @Now, 'SYSTEM', 0),
+                (@S2, 'SHIFT-PAGI', 'Shift Pagi (06:00-14:00)', 'Fixed', '06:00', '14:00', 0, NULL, NULL, 450, 30, 300, 120, 240, 5, 0, 225, 0, '#0369A1', 1, @Now, 'SYSTEM', 0),
+                (@S3, 'SHIFT-SIANG', 'Shift Siang (14:00-22:00)', 'Fixed', '14:00', '22:00', 0, NULL, NULL, 450, 30, 300, 120, 240, 5, 0, 225, 0, '#B45309', 1, @Now, 'SYSTEM', 0),
+                (@S4, 'SHIFT-MALAM', 'Shift Malam (22:00-06:00)', 'Fixed', '22:00', '06:00', 1, NULL, NULL, 450, 30, 300, 120, 300, 5, 0, 225, 1, '#475569', 1, @Now, 'SYSTEM', 0);
+            """,
+            new { S1 = regShiftId, S2 = morningShiftId, S3 = afternoonShiftId, S4 = nightShiftId, Now = now },
+            scope.Transaction, cancellationToken: ct));
+
+        // 3. Seed 2 Overtime Policies (PP 35/2021 5-day & 6-day)
+        var ot5Id = Guid.NewGuid();
+        var ot6Id = Guid.NewGuid();
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisOvertimePolicies
+                (Id, Code, Name, CalculationMode, TierRulesJson, DailyCapHours, WeeklyCapHours,
+                 MealAllowanceThresholdHours, MinOvertimeMinutes, RoundingMinutes, AllowToilConversion,
+                 ToilConversionRatio, ToilExpiryDays, RequireActualPunchMatch, IsDefault, IsActive, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@Id1, 'PP35_5DAY', 'PP 35/2021 — 5 Workdays', 'PP35_2021_Tiered', @Rules5, 4, 18, 4, 30, 15, 1, 1.0, 90, 0, 1, 1, @Now, 'SYSTEM', 0),
+                (@Id2, 'PP35_6DAY', 'PP 35/2021 — 6 Workdays', 'PP35_2021_Tiered', @Rules6, 4, 18, 4, 30, 15, 1, 1.0, 90, 0, 0, 1, @Now, 'SYSTEM', 0);
+            """,
+            new
+            {
+                Id1 = ot5Id, Id2 = ot6Id,
+                Rules5 = OvertimeCalculationService.DefaultFiveDayRulesJson,
+                Rules6 = OvertimeCalculationService.DefaultSixDayRulesJson,
+                Now = now
+            }, scope.Transaction, cancellationToken: ct));
+
+        // 4. Seed 2 Work Schedules (OFFICE-5D + PLANT-3SHIFT-8D)
+        var officeSchedId = Guid.NewGuid();
+        var plantSchedId = Guid.NewGuid();
+        // Anchor Monday 2026-01-05 so DayIndex 0 = Monday for OFFICE-5D
+        var anchor = new DateOnly(2026, 1, 5);
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisWorkSchedules
+                (Id, Code, Name, WorkWeekType, CycleLengthDays, ReferenceAnchorDate, OvertimePolicyId, IsActive, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@Id1, 'OFFICE-5D', 'Office 5-Day (Mon-Fri)', 'FiveDay', 7, @Anchor, @Ot5, 1, @Now, 'SYSTEM', 0),
+                (@Id2, 'PLANT-3SHIFT-8D', 'Plant 3-Shift 4-Group (2P-2S-2M-2O)', 'Cyclic', 8, @Anchor, @Ot6, 1, @Now, 'SYSTEM', 0);
+            """,
+            new { Id1 = officeSchedId, Id2 = plantSchedId, Anchor = anchor, Ot5 = ot5Id, Ot6 = ot6Id, Now = now },
+            scope.Transaction, cancellationToken: ct));
+
+        // OFFICE-5D days (0..4 Workday, 5..6 RestDay)
+        for (int i = 0; i < 7; i++)
+        {
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisWorkScheduleDays (Id, WorkScheduleId, DayIndex, DayType, ShiftDefinitionId)
+                VALUES (@Id, @SchedId, @Idx, @DayType, @ShiftId);
+                """,
+                new
+                {
+                    Id = Guid.NewGuid(),
+                    SchedId = officeSchedId,
+                    Idx = i,
+                    DayType = i < 5 ? "Workday" : "RestDay",
+                    ShiftId = i < 5 ? regShiftId : (Guid?)null
+                }, scope.Transaction, cancellationToken: ct));
+        }
+
+        // PLANT-3SHIFT-8D days [P, P, S, S, M, M, O, O]
+        var cyclicShifts = new (string DayType, Guid? ShiftId)[]
+        {
+            ("Workday", morningShiftId), ("Workday", morningShiftId),
+            ("Workday", afternoonShiftId), ("Workday", afternoonShiftId),
+            ("Workday", nightShiftId), ("Workday", nightShiftId),
+            ("RestDay", null), ("RestDay", null)
+        };
+        for (int i = 0; i < cyclicShifts.Length; i++)
+        {
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisWorkScheduleDays (Id, WorkScheduleId, DayIndex, DayType, ShiftDefinitionId)
+                VALUES (@Id, @SchedId, @Idx, @DayType, @ShiftId);
+                """,
+                new { Id = Guid.NewGuid(), SchedId = plantSchedId, Idx = i, cyclicShifts[i].DayType, cyclicShifts[i].ShiftId },
+                scope.Transaction, cancellationToken: ct));
+        }
+
+        // Assign schedules to seeded employees (provider-safe SQL)
+        var employees = (await scope.Connection.QueryAsync<(Guid Id, string EmployeeNumber, Guid? WorkLocationId)>(new CommandDefinition("""
+            SELECT e.Id, e.EmployeeNumber, a.WorkLocationId
+            FROM HrisEmployees e
+            LEFT JOIN HrisEmployeeAssignments a ON a.EmployeeId = e.Id AND a.IsDeleted = 0 AND a.EffectiveTo IS NULL
+            WHERE e.IsDeleted = 0;
+            """, transaction: scope.Transaction, cancellationToken: ct))).ToList();
+
+        foreach (var emp in employees)
+        {
+            var isPlant = emp.EmployeeNumber == "EMP-0003";
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisEmployeeSchedules
+                    (Id, EmployeeId, WorkScheduleId, CycleOffsetDays, EffectiveFrom, Notes, CreatedAt, CreatedBy, IsDeleted)
+                VALUES
+                    (@Id, @EmpId, @SchedId, 0, @Eff, @Notes, @Now, 'SYSTEM', 0);
+                """,
+                new
+                {
+                    Id = Guid.NewGuid(),
+                    EmpId = emp.Id,
+                    SchedId = isPlant ? plantSchedId : officeSchedId,
+                    Eff = new DateOnly(2025, 1, 1),
+                    Notes = isPlant ? "Assigned to Plant 3-Shift cyclic rotation" : "Assigned to HQ 5-day regular schedule",
+                    Now = now
+                }, scope.Transaction, cancellationToken: ct));
+        }
+
+        // 5. Seed Holidays (2027)
+        var holidays = new (DateOnly Date, string Name, string Type)[]
+        {
+            (new DateOnly(2027, 1, 1), "New Year's Day", "National"),
+            (new DateOnly(2027, 3, 10), "Eid al-Fitr (Est.)", "National"),
+            (new DateOnly(2027, 5, 1), "International Labour Day", "National"),
+            (new DateOnly(2027, 8, 17), "Indonesia Independence Day", "National"),
+            (new DateOnly(2027, 12, 25), "Christmas Day", "National")
+        };
+        foreach (var h in holidays)
+        {
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisHolidays (Id, HolidayDate, Name, HolidayType, ReducesAnnualLeave, CreatedAt, CreatedBy, IsDeleted)
+                VALUES (@Id, @Date, @Name, @Type, 0, @Now, 'SYSTEM', 0);
+                """, new { Id = Guid.NewGuid(), h.Date, h.Name, h.Type, Now = now }, scope.Transaction, cancellationToken: ct));
+        }
+
+        // 6. Seed 5 Leave Types + Policies + Opening 12-day Annual Balance
+        var ltAnnual = Guid.NewGuid();
+        var ltSick = Guid.NewGuid();
+        var ltSpecial = Guid.NewGuid();
+        var ltUnpaid = Guid.NewGuid();
+        var ltToil = Guid.NewGuid();
+
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisLeaveTypes
+                (Id, Code, Name, IsPaid, DeductsBalance, AllowHalfDay, RequiresAttachment, AttachmentRequiredAfterDays,
+                 IncludeRestDaysInCount, MaxConsecutiveDays, ColorHex, IsActive, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@L1, 'ANNUAL', 'Annual Leave', 1, 1, 1, 0, NULL, 0, 12, '#1E3A5F', 1, @Now, 'SYSTEM', 0),
+                (@L2, 'SICK', 'Sick Leave', 1, 0, 0, 1, 2, 0, 14, '#B45309', 1, @Now, 'SYSTEM', 0),
+                (@L3, 'SPECIAL', 'Special Paid Leave', 1, 0, 0, 1, 1, 0, 5, '#0369A1', 1, @Now, 'SYSTEM', 0),
+                (@L4, 'UNPAID', 'Unpaid Leave', 0, 0, 1, 0, NULL, 0, 30, '#64748B', 1, @Now, 'SYSTEM', 0),
+                (@L5, 'TOIL', 'Time Off In Lieu (TOIL)', 1, 1, 1, 0, NULL, 0, 5, '#15803D', 1, @Now, 'SYSTEM', 0);
+            """,
+            new { L1 = ltAnnual, L2 = ltSick, L3 = ltSpecial, L4 = ltUnpaid, L5 = ltToil, Now = now },
+            scope.Transaction, cancellationToken: ct));
+
+        await scope.Connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO HrisLeavePolicies
+                (Id, LeaveTypeId, Code, Name, AccrualMethod, EntitlementDaysPerYear, MinTenureMonths,
+                 MaxCarryOverDays, CarryOverExpiryMonths, AllowNegativeBalance, MaxNegativeDays, IsDefault, IsActive, CreatedAt, CreatedBy, IsDeleted)
+            VALUES
+                (@P1, @L1, 'ANNUAL-STD', 'Standard Annual Leave (12d/yr)', 'MonthlyProrata', 12, 0, 5, 3, 0, 0, 1, 1, @Now, 'SYSTEM', 0),
+                (@P2, @L5, 'TOIL-STD', 'Overtime Conversion TOIL', 'None', 0, 0, 0, 3, 0, 0, 1, 1, @Now, 'SYSTEM', 0);
+            """,
+            new { P1 = Guid.NewGuid(), P2 = Guid.NewGuid(), L1 = ltAnnual, L5 = ltToil, Now = now },
+            scope.Transaction, cancellationToken: ct));
+
+        var yearStart = new DateOnly(today.Year, 1, 1);
+        var yearExpiry = new DateOnly(today.Year + 1, 3, 31);
+        foreach (var emp in employees)
+        {
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisLeaveLedgerEntries
+                    (Id, EmployeeId, LeaveTypeId, TransactionType, DaysDelta, EffectiveDate, ExpiryDate,
+                     ReferenceKey, ReferenceEntity, Notes, CreatedAtUtc, CreatedBy)
+                VALUES
+                    (@Id, @EmpId, @TypeId, 'OpeningBalance', 12, @Eff, @Exp, @Key, 'Seed', 'Initial opening annual leave balance', @Now, 'SYSTEM');
+                """,
+                new
+                {
+                    Id = Guid.NewGuid(),
+                    EmpId = emp.Id,
+                    TypeId = ltAnnual,
+                    Eff = yearStart,
+                    Exp = yearExpiry,
+                    Key = $"OPENING:{today.Year}:{emp.Id:N}:ANNUAL",
+                    Now = now
+                }, scope.Transaction, cancellationToken: ct));
+        }
+
+        // 7. Seed 1 Sample Biometric Device (ZK-CKR-01)
+        var plantLocId = await scope.Connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+            "SELECT Id FROM HrisWorkLocations WHERE Code = 'PLT-CKR' AND IsDeleted = 0;",
+            transaction: scope.Transaction, cancellationToken: ct));
+        if (plantLocId.HasValue)
+        {
+            var devKey = "ebdev_seed_zk_ckr_01_demo_key";
+            await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO HrisAttendanceDevices
+                    (Id, SerialNumber, Name, WorkLocationId, VendorType, ApiKeyHash, ApiKeyPrefix,
+                     DebounceSeconds, LastHeartbeatAtUtc, LastSyncAtUtc, IsActive, CreatedAt, CreatedBy, IsDeleted)
+                VALUES
+                    (@Id, 'ZK-CKR-01', 'Cikarang Gate A Terminal', @LocId, 'ZKTeco', @Hash, @Prefix,
+                     120, @Now, @Now, 1, @Now, 'SYSTEM', 0);
+                """,
+                new
+                {
+                    Id = Guid.NewGuid(),
+                    LocId = plantLocId.Value,
+                    Hash = AttendanceIngestionHelper.HashApiKey(devKey),
+                    Prefix = devKey[..12],
+                    Now = now
+                }, scope.Transaction, cancellationToken: ct));
+        }
+
+        // 8. Seed Sample Raw Punches & Recalculated Summaries for last 4 days
+        var startSample = today.AddDays(-4);
+        foreach (var emp in employees)
+        {
+            for (var d = startSample; d < today; d = d.AddDays(1))
+            {
+                if (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) continue;
+                var inUtc = ShiftRosterEngine.LocalToUtc(d, emp.EmployeeNumber == "EMP-0002" ? "08:48" : "08:22", "Asia/Jakarta");
+                var outUtc = ShiftRosterEngine.LocalToUtc(d, "17:40", "Asia/Jakarta");
+
+                await scope.Connection.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO HrisAttendanceRawLogs
+                        (Id, ClientEventId, EmployeeId, Source, PunchTimeUtc, TimeZone, PunchDirection,
+                         IsWithinGeofence, DistanceMeters, IsMockLocationSuspected, IsOfflineSynced, IngestedAtUtc, Notes)
+                    VALUES
+                        (@Id1, @Evt1, @EmpId, 'MobileApp', @InUtc, 'Asia/Jakarta', 'In', 1, 24.5, 0, 0, @Now, 'Seeded check-in'),
+                        (@Id2, @Evt2, @EmpId, 'MobileApp', @OutUtc, 'Asia/Jakarta', 'Out', 1, 28.0, 0, 0, @Now, 'Seeded check-out');
+                    """,
+                    new
+                    {
+                        Id1 = Guid.NewGuid(),
+                        Evt1 = $"SEED-{emp.EmployeeNumber}-{d:yyyyMMdd}-IN",
+                        Id2 = Guid.NewGuid(),
+                        Evt2 = $"SEED-{emp.EmployeeNumber}-{d:yyyyMMdd}-OUT",
+                        EmpId = emp.Id,
+                        InUtc = inUtc,
+                        OutUtc = outUtc,
+                        Now = now
+                    }, scope.Transaction, cancellationToken: ct));
+            }
+        }
+
+        foreach (var emp in employees)
+        {
+            for (var d = startSample; d < today; d = d.AddDays(1))
+            {
+                await recalcService.RecalculateDayAsync(scope.Connection, scope.Transaction, emp.Id, d, "Initial attendance seed", "SYSTEM_SEED", ct);
+            }
+        }
+
+        await scope.CommitAsync(ct);
+        logger.LogInformation("Seeded HRIS Phase 2 Time & Attendance data (shifts, cyclic roster, PP 35/2021 OT policies, leave ledger, ZK-CKR-01 device, sample logs).");
     }
 }

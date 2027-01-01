@@ -3,6 +3,7 @@ using Dapper;
 using EnterpriseBase.Application.Common.CQRS;
 using EnterpriseBase.Application.Common.Models;
 using EnterpriseBase.Application.Features.Approvals;
+using EnterpriseBase.Domain.Constants;
 using EnterpriseBase.Domain.Entities;
 using EnterpriseBase.Domain.Exceptions;
 using EnterpriseBase.Infrastructure.Persistence.Dapper;
@@ -49,8 +50,14 @@ public sealed class ApprovalHandlers(
         {
             if (string.IsNullOrWhiteSpace(step.StepName))
                 throw new ValidationException("Each approval step must have a Step Name.");
-            if (!step.ApproverRoleId.HasValue && !step.ApproverUserId.HasValue)
-                throw new ValidationException($"Step '{step.StepName}' must specify either an Approver Role or a Specific User.");
+
+            var type = NormalizeApproverType(step.ApproverType, step.ApproverRoleId, step.ApproverUserId);
+            if (type == ApprovalApproverTypes.Role && !step.ApproverRoleId.HasValue)
+                throw new ValidationException($"Step '{step.StepName}' must select an Approver Role.");
+            if (type == ApprovalApproverTypes.User && !step.ApproverUserId.HasValue)
+                throw new ValidationException($"Step '{step.StepName}' must select a Specific User.");
+            if (type == ApprovalApproverTypes.ManagerLevel && (step.ApproverLevel is null or < 1 or > 6))
+                throw new ValidationException($"Step '{step.StepName}' ManagerLevel must be between 1 and 6.");
         }
 
         await using var scope = await unitOfWork.BeginTransactionAsync(ct: ct);
@@ -72,11 +79,14 @@ public sealed class ApprovalHandlers(
         int order = 1;
         foreach (var input in command.Steps.OrderBy(s => s.StepOrder))
         {
+            var type = NormalizeApproverType(input.ApproverType, input.ApproverRoleId, input.ApproverUserId);
             await scope.Connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO MenuApprovalSteps
-                    (Id, MenuId, StepOrder, StepName, ApproverRoleId, ApproverUserId, IsMandatory)
+                    (Id, MenuId, StepOrder, StepName, ApproverType, ApproverLevel, ApproverOrgUnitTypeCode,
+                     ApproverRoleId, ApproverUserId, IsMandatory)
                 VALUES
-                    (@Id, @MenuId, @StepOrder, @StepName, @ApproverRoleId, @ApproverUserId, @IsMandatory);
+                    (@Id, @MenuId, @StepOrder, @StepName, @ApproverType, @ApproverLevel, @ApproverOrgUnitTypeCode,
+                     @ApproverRoleId, @ApproverUserId, @IsMandatory);
                 """,
                 new
                 {
@@ -84,6 +94,9 @@ public sealed class ApprovalHandlers(
                     MenuId = menu.Id,
                     StepOrder = order++,
                     StepName = input.StepName.Trim(),
+                    ApproverType = type,
+                    ApproverLevel = type == ApprovalApproverTypes.ManagerLevel ? (input.ApproverLevel ?? 2) : (int?)null,
+                    ApproverOrgUnitTypeCode = type == ApprovalApproverTypes.OrgUnitHead ? input.ApproverOrgUnitTypeCode?.Trim().ToUpperInvariant() : null,
                     input.ApproverRoleId,
                     input.ApproverUserId,
                     input.IsMandatory
@@ -163,7 +176,7 @@ public sealed class ApprovalHandlers(
             filtered = instances.Where(i =>
             {
                 var step = stepsByInstance.GetValueOrDefault(i.Id)?.FirstOrDefault(s => s.StepOrder == i.CurrentStepOrder);
-                return workflowService.CanActorActOnStep(actor, step);
+                return workflowService.CanActorActOnStep(actor, step, i.MenuCode);
             });
         }
 
@@ -185,7 +198,7 @@ public sealed class ApprovalHandlers(
                     i.DocumentNumber, i.DocumentTitle, i.DocumentSummary, i.RoutePath,
                     i.Status, i.CurrentStepOrder, i.TotalSteps, currentStep?.StepName, approverLabel,
                     i.RequestedByName, i.RequestedAt, i.CompletedAt, i.FinalRemarks,
-                    i.Status == ApprovalStatus.Pending && workflowService.CanActorActOnStep(actor, currentStep));
+                    i.Status == ApprovalStatus.Pending && workflowService.CanActorActOnStep(actor, currentStep, i.MenuCode));
             })
             .ToList();
 
@@ -622,8 +635,8 @@ public sealed class ApprovalHandlers(
             ?? throw new NotFoundException("Menu not found.");
 
         var steps = (await conn.QueryAsync<MenuApprovalStepRow>(new CommandDefinition("""
-            SELECT ms.Id, ms.StepOrder, ms.StepName, ms.ApproverRoleId,
-                   r.Code AS ApproverRoleCode, r.Name AS ApproverRoleName,
+            SELECT ms.Id, ms.StepOrder, ms.StepName, ms.ApproverType, ms.ApproverLevel, ms.ApproverOrgUnitTypeCode,
+                   ms.ApproverRoleId, r.Code AS ApproverRoleCode, r.Name AS ApproverRoleName,
                    ms.ApproverUserId, u.FullName AS ApproverUserName, ms.IsMandatory
             FROM MenuApprovalSteps ms
             LEFT JOIN AppRoles r ON r.Id = ms.ApproverRoleId
@@ -634,10 +647,24 @@ public sealed class ApprovalHandlers(
             new { MenuId = menu.Id }, tx, cancellationToken: ct)))
             .Select(s => new MenuApprovalStepDto(
                 s.Id, s.StepOrder, s.StepName, s.ApproverRoleId,
-                s.ApproverRoleCode, s.ApproverRoleName, s.ApproverUserId, s.ApproverUserName, s.IsMandatory))
+                s.ApproverRoleCode, s.ApproverRoleName, s.ApproverUserId, s.ApproverUserName, s.IsMandatory,
+                string.IsNullOrWhiteSpace(s.ApproverType)
+                    ? (s.ApproverUserId.HasValue && !s.ApproverRoleId.HasValue ? ApprovalApproverTypes.User : ApprovalApproverTypes.Role)
+                    : s.ApproverType,
+                s.ApproverLevel,
+                s.ApproverOrgUnitTypeCode))
             .ToList();
 
         return new MenuApprovalRuleDto(menu.Id, menu.Code, menu.Title, menu.RequiresApproval, steps);
+    }
+
+    private static string NormalizeApproverType(string? rawType, Guid? roleId, Guid? userId)
+    {
+        if (string.IsNullOrWhiteSpace(rawType))
+            return userId.HasValue && !roleId.HasValue ? ApprovalApproverTypes.User : ApprovalApproverTypes.Role;
+
+        var match = ApprovalApproverTypes.Valid.FirstOrDefault(v => v.Equals(rawType.Trim(), StringComparison.OrdinalIgnoreCase));
+        return match ?? throw new ValidationException($"Invalid ApproverType '{rawType}'.");
     }
 
     private sealed class MenuApprovalStepRow
@@ -645,6 +672,9 @@ public sealed class ApprovalHandlers(
         public Guid Id { get; init; }
         public int StepOrder { get; init; }
         public string StepName { get; init; } = string.Empty;
+        public string? ApproverType { get; init; }
+        public int? ApproverLevel { get; init; }
+        public string? ApproverOrgUnitTypeCode { get; init; }
         public Guid? ApproverRoleId { get; init; }
         public string? ApproverRoleCode { get; init; }
         public string? ApproverRoleName { get; init; }
@@ -675,7 +705,7 @@ public sealed class ApprovalHandlers(
             i.DocumentNumber, i.DocumentTitle, i.DocumentSummary,
             i.Status, i.CurrentStepOrder, i.TotalSteps,
             i.RequestedByName, i.RequestedAt, i.CompletedAt, i.CompletedByName, i.FinalRemarks,
-            i.Status == ApprovalStatus.Pending && workflowService.CanActorActOnStep(actor, currentStep),
+            i.Status == ApprovalStatus.Pending && workflowService.CanActorActOnStep(actor, currentStep, i.MenuCode),
             steps.Select(s => new ApprovalInstanceStepDto(
                 s.Id, s.StepOrder, s.StepName, s.ApproverRoleName, s.ApproverUserName,
                 s.StepStatus, s.ActionByName, s.ActionAt, s.Comments)).ToList(),

@@ -45,6 +45,9 @@ public class MenuApprovalStep : BaseEntity<Guid>
 
     public int StepOrder { get; set; }
     public string StepName { get; set; } = string.Empty;
+    public string ApproverType { get; set; } = "Role"; // Role | User | DirectManager | ManagerLevel | OrgUnitHead
+    public int? ApproverLevel { get; set; }
+    public string? ApproverOrgUnitTypeCode { get; set; }
     public Guid? ApproverRoleId { get; set; }
     public AppRole? ApproverRole { get; set; }
     public Guid? ApproverUserId { get; set; }

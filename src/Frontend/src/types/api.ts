@@ -105,6 +105,7 @@ export interface RoleSummary {
   accentColor?: string | null
   isSystemRole: boolean
   isDefault: boolean
+  dataScope?: string
   userCount: number
   permissionCount: number
   menuCount: number
@@ -119,6 +120,7 @@ export interface RoleDetail {
   accentColor?: string | null
   isSystemRole: boolean
   isDefault: boolean
+  dataScope?: string
   permissionIds: string[]
   menuIds: string[]
 }
@@ -165,6 +167,9 @@ export interface MenuApprovalStep {
   id?: string
   stepOrder: number
   stepName: string
+  approverType?: 'Role' | 'User' | 'DirectManager' | 'ManagerLevel' | 'OrgUnitHead' | string
+  approverLevel?: number | null
+  approverOrgUnitTypeCode?: string | null
   approverRoleId?: string | null
   approverRoleCode?: string | null
   approverRoleName?: string | null
@@ -324,4 +329,572 @@ export interface DashboardStats {
     accentColor?: string | null
     userCount: number
   }[]
+}
+
+// =============================================================================
+// HRIS Phase 1 Core Types
+// =============================================================================
+export interface LegalEntityItem {
+  id: string
+  code: string
+  name: string
+  taxId?: string | null
+  address?: string | null
+  isDefault: boolean
+  isActive: boolean
+}
+
+export interface WorkLocationItem {
+  id: string
+  legalEntityId: string
+  legalEntityName: string
+  code: string
+  name: string
+  address?: string | null
+  timeZone: string
+  latitude?: number | null
+  longitude?: number | null
+  geofenceRadiusMeters: number
+  isActive: boolean
+}
+
+export interface OrgUnitTypeItem {
+  id: string
+  code: string
+  name: string
+  levelOrder: number
+  isActive: boolean
+}
+
+export interface OrgUnitItem {
+  id: string
+  parentId?: string | null
+  orgUnitTypeId: string
+  orgUnitTypeCode: string
+  orgUnitTypeName: string
+  levelOrder: number
+  legalEntityId: string
+  legalEntityName: string
+  code: string
+  name: string
+  costCenterCode?: string | null
+  headEmployeeId?: string | null
+  headEmployeeName?: string | null
+  hierarchyPath: string
+  effectiveFrom: string
+  effectiveTo?: string | null
+  isActive: boolean
+  employeeCount: number
+}
+
+export interface JobGradeItem {
+  id: string
+  code: string
+  name: string
+  levelRank: number
+  minSalary?: number | null
+  maxSalary?: number | null
+  description?: string | null
+  isActive: boolean
+}
+
+export interface JobPositionItem {
+  id: string
+  code: string
+  title: string
+  defaultOrgUnitId?: string | null
+  defaultOrgUnitName?: string | null
+  defaultJobGradeId?: string | null
+  defaultJobGradeName?: string | null
+  isActive: boolean
+}
+
+export interface EmployeeStatusCounts {
+  total: number
+  active: number
+  probation: number
+  resigned: number
+  expiringContracts: number
+}
+
+export interface EmployeeListItem {
+  id: string
+  employeeNumber: string
+  attendanceDevicePin?: string | null
+  userId?: string | null
+  fullName: string
+  email?: string | null
+  phone?: string | null
+  joinDate: string
+  employmentStatus: string
+  employmentType: string
+  legalEntityName?: string | null
+  orgUnitName?: string | null
+  workLocationName?: string | null
+  jobPositionTitle?: string | null
+  jobGradeName?: string | null
+  directManagerName?: string | null
+  activeContractEndDate?: string | null
+  customAttributes: Record<string, any>
+}
+
+export interface EmployeeListResult {
+  pageData: PagedResponse<EmployeeListItem>
+  counts: EmployeeStatusCounts
+  effectiveDataScope: string
+}
+
+export interface EmployeeAssignmentItem {
+  id: string
+  employeeId: string
+  effectiveFrom: string
+  effectiveTo?: string | null
+  changeReason: string
+  legalEntityId: string
+  legalEntityName: string
+  orgUnitId: string
+  orgUnitName: string
+  workLocationId: string
+  workLocationName: string
+  jobPositionId: string
+  jobPositionTitle: string
+  jobGradeId?: string | null
+  jobGradeName?: string | null
+  directManagerEmployeeId?: string | null
+  directManagerName?: string | null
+  matrixManagerEmployeeId?: string | null
+  matrixManagerName?: string | null
+  notes?: string | null
+  isCurrent: boolean
+}
+
+export interface EmployeeContractItem {
+  id: string
+  employeeId: string
+  contractNumber: string
+  contractType: string
+  startDate: string
+  endDate?: string | null
+  probationEndDate?: string | null
+  status: string
+  notes?: string | null
+  daysRemaining?: number | null
+}
+
+export interface ExpiringContractItem {
+  contractId: string
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  orgUnitName?: string | null
+  contractNumber: string
+  contractType: string
+  endDate: string
+  daysRemaining: number
+}
+
+export interface EmployeeDetail {
+  id: string
+  employeeNumber: string
+  attendanceDevicePin?: string | null
+  userId?: string | null
+  linkedUsername?: string | null
+  fullName: string
+  preferredName?: string | null
+  email?: string | null
+  phone?: string | null
+  gender?: string | null
+  dateOfBirth?: string | null
+  nationalId?: string | null
+  taxId?: string | null
+  ptkpStatus?: string | null
+  bankName?: string | null
+  bankAccountNumber?: string | null
+  bankAccountHolder?: string | null
+  sensitiveDataMasked: boolean
+  joinDate: string
+  resignDate?: string | null
+  employmentStatus: string
+  employmentType: string
+  customAttributes: Record<string, any>
+  currentAssignment?: EmployeeAssignmentItem | null
+  assignments: EmployeeAssignmentItem[]
+  contracts: EmployeeContractItem[]
+}
+
+export interface CustomFieldDefinition {
+  id: string
+  entityType: string
+  fieldKey: string
+  label: string
+  sectionName: string
+  dataType: 'Text' | 'Number' | 'Date' | 'Select' | 'Boolean' | string
+  options: string[]
+  isRequired: boolean
+  isVisibleInList: boolean
+  sortOrder: number
+  isActive: boolean
+}
+
+export interface ApprovalDelegationItem {
+  id: string
+  delegatorUserId: string
+  delegatorName: string
+  delegateUserId: string
+  delegateName: string
+  startDate: string
+  endDate: string
+  menuCode?: string | null
+  reason?: string | null
+  isActive: boolean
+  isCurrentlyEffective: boolean
+}
+
+// =============================================================================
+// HRIS Phase 2 Time, Roster, Attendance, Leave Ledger & Overtime Types
+// =============================================================================
+export interface ShiftDefinitionItem {
+  id: string
+  code: string
+  name: string
+  shiftMode: string
+  startTime: string
+  endTime: string
+  isCrossMidnight: boolean
+  coreStartTime?: string | null
+  coreEndTime?: string | null
+  requiredWorkMinutes: number
+  breakMinutes: number
+  autoDeductBreakAfterMinutes: number
+  checkInWindowBeforeMinutes: number
+  checkOutWindowAfterMinutes: number
+  lateGraceMinutes: number
+  earlyLeaveGraceMinutes: number
+  halfDayThresholdMinutes: number
+  isNightShift: boolean
+  colorHex: string
+  isActive: boolean
+}
+
+export interface WorkScheduleDayItem {
+  dayIndex: number
+  dayType: string
+  shiftDefinitionId?: string | null
+  shiftCode?: string | null
+  shiftName?: string | null
+  colorHex?: string | null
+}
+
+export interface WorkScheduleItem {
+  id: string
+  code: string
+  name: string
+  workWeekType: string
+  cycleLengthDays: number
+  referenceAnchorDate: string
+  overtimePolicyId?: string | null
+  overtimePolicyName?: string | null
+  isActive: boolean
+  days: WorkScheduleDayItem[]
+}
+
+export interface RosterDayCell {
+  workDate: string
+  dayType: string
+  shiftDefinitionId?: string | null
+  shiftCode?: string | null
+  shiftName?: string | null
+  colorHex?: string | null
+  isOverride: boolean
+  holidayName?: string | null
+}
+
+export interface RosterEmployeeRow {
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  orgUnitName?: string | null
+  scheduleCode?: string | null
+  cycleOffsetDays: number
+  days: RosterDayCell[]
+}
+
+export interface HolidayItem {
+  id: string
+  holidayDate: string
+  name: string
+  holidayType: string
+  legalEntityId?: string | null
+  legalEntityName?: string | null
+  workLocationId?: string | null
+  workLocationName?: string | null
+  reducesAnnualLeave: boolean
+}
+
+export interface AttendanceDeviceItem {
+  id: string
+  serialNumber: string
+  name: string
+  workLocationId: string
+  workLocationName: string
+  vendorType: string
+  apiKeyPrefix: string
+  debounceSeconds: number
+  lastHeartbeatAtUtc?: string | null
+  lastSyncAtUtc?: string | null
+  isOnline: boolean
+  isActive: boolean
+}
+
+export interface AttendanceDeviceCreated {
+  device: AttendanceDeviceItem
+  plainTextApiKey: string
+}
+
+export interface PunchIngestResult {
+  clientEventId: string
+  status: string
+  message?: string | null
+  rawLogId?: string | null
+  attributedWorkDate?: string | null
+  isWithinGeofence?: boolean | null
+  distanceMeters?: number | null
+  anomalyFlags: string[]
+}
+
+export interface RawLogItem {
+  id: string
+  clientEventId: string
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  deviceName?: string | null
+  source: string
+  punchTimeUtc: string
+  timeZone: string
+  punchDirection: string
+  latitude?: number | null
+  longitude?: number | null
+  distanceMeters?: number | null
+  isWithinGeofence?: boolean | null
+  isMockLocationSuspected: boolean
+  livenessScore?: number | null
+  isOfflineSynced: boolean
+  ingestedAtUtc: string
+  notes?: string | null
+}
+
+export interface DailySummaryItem {
+  id: string
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  orgUnitName?: string | null
+  workDate: string
+  shiftCode?: string | null
+  shiftName?: string | null
+  dayType: string
+  plannedStartUtc?: string | null
+  plannedEndUtc?: string | null
+  actualCheckInUtc?: string | null
+  actualCheckOutUtc?: string | null
+  lateMinutes: number
+  earlyLeaveMinutes: number
+  workedMinutes: number
+  breakMinutes: number
+  approvedOvertimeMinutes: number
+  overtimeIndexUnits: number
+  overtimeMealAllowanceEligible: boolean
+  toilEarnedHours: number
+  attendanceStatus: string
+  anomalyFlags: string[]
+  isLockedForPayroll: boolean
+}
+
+export interface AttendanceStatusCounts {
+  total: number
+  present: number
+  late: number
+  absent: number
+  onLeave: number
+  incomplete: number
+  anomalies: number
+}
+
+export interface DailyAttendanceListResult {
+  pageData: PagedResponse<DailySummaryItem>
+  counts: AttendanceStatusCounts
+}
+
+export interface AttendanceDeltaAdjustmentItem {
+  id: string
+  workDate: string
+  deltaWorkedMinutes: number
+  deltaLateMinutes: number
+  deltaOvertimeIndexUnits: number
+  deltaToilEarnedHours: number
+  previousStatus: string
+  newStatus: string
+  reason: string
+  createdAtUtc: string
+  createdBy?: string | null
+}
+
+export interface DailyInspectorData {
+  summary?: DailySummaryItem | null
+  rawLogs: RawLogItem[]
+  deltas: AttendanceDeltaAdjustmentItem[]
+}
+
+export interface AttendanceCorrectionItem {
+  id: string
+  documentNumber: string
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  workDate: string
+  requestedCheckInUtc?: string | null
+  requestedCheckOutUtc?: string | null
+  reason: string
+  approvalStatus: ApprovalStatus
+  currentStepOrder: number
+  totalSteps: number
+  approvalInstanceId?: string | null
+  statusRemarks?: string | null
+  canCurrentUserApprove: boolean
+}
+
+export interface LeaveTypeItem {
+  id: string
+  code: string
+  name: string
+  isPaid: boolean
+  deductsBalance: boolean
+  allowHalfDay: boolean
+  requiresAttachment: boolean
+  attachmentRequiredAfterDays?: number | null
+  includeRestDaysInCount: boolean
+  maxConsecutiveDays?: number | null
+  colorHex: string
+  isActive: boolean
+}
+
+export interface LeavePolicyItem {
+  id: string
+  leaveTypeId: string
+  leaveTypeName: string
+  code: string
+  name: string
+  accrualMethod: string
+  entitlementDaysPerYear: number
+  minTenureMonths: number
+  maxCarryOverDays: number
+  carryOverExpiryMonths: number
+  allowNegativeBalance: boolean
+  maxNegativeDays: number
+  isDefault: boolean
+  isActive: boolean
+}
+
+export interface LeaveBalanceItem {
+  employeeId: string
+  leaveTypeId: string
+  leaveTypeCode: string
+  leaveTypeName: string
+  colorHex: string
+  deductsBalance: boolean
+  totalCredited: number
+  totalUsed: number
+  pendingReserved: number
+  availableBalance: number
+}
+
+export interface LeaveLedgerEntryItem {
+  id: string
+  employeeId: string
+  leaveTypeId: string
+  leaveTypeName: string
+  transactionType: string
+  daysDelta: number
+  effectiveDate: string
+  expiryDate?: string | null
+  referenceKey: string
+  notes?: string | null
+  createdAtUtc: string
+  createdBy?: string | null
+}
+
+export interface LeaveRequestItem {
+  id: string
+  documentNumber: string
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  leaveTypeId: string
+  leaveTypeCode: string
+  leaveTypeName: string
+  colorHex: string
+  startDate: string
+  endDate: string
+  isHalfDay: boolean
+  halfDaySession?: string | null
+  totalDays: number
+  reason: string
+  delegateEmployeeId?: string | null
+  delegateEmployeeName?: string | null
+  approvalStatus: ApprovalStatus
+  currentStepOrder: number
+  totalSteps: number
+  approvalInstanceId?: string | null
+  statusRemarks?: string | null
+  canCurrentUserApprove: boolean
+}
+
+export interface OvertimePolicyItem {
+  id: string
+  code: string
+  name: string
+  calculationMode: string
+  tierRulesJson: string
+  dailyCapHours: number
+  weeklyCapHours: number
+  mealAllowanceThresholdHours: number
+  minOvertimeMinutes: number
+  roundingMinutes: number
+  allowToilConversion: boolean
+  toilConversionRatio: number
+  toilExpiryDays: number
+  requireActualPunchMatch: boolean
+  isDefault: boolean
+  isActive: boolean
+}
+
+export interface OvertimeRequestItem {
+  id: string
+  documentNumber: string
+  employeeId: string
+  employeeNumber: string
+  employeeName: string
+  overtimePolicyId: string
+  overtimePolicyName: string
+  workDate: string
+  startTimeUtc: string
+  endTimeUtc: string
+  plannedMinutes: number
+  actualMatchedMinutes: number
+  approvedMinutes: number
+  dayType: string
+  calculatedIndexUnits: number
+  compensationMode: string
+  toilHoursCredited: number
+  mealAllowanceEligible: boolean
+  exceedsRegulatoryCap: boolean
+  capWarningMessage?: string | null
+  reason: string
+  approvalStatus: ApprovalStatus
+  currentStepOrder: number
+  totalSteps: number
+  approvalInstanceId?: string | null
+  statusRemarks?: string | null
+  canCurrentUserApprove: boolean
 }

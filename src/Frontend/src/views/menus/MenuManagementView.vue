@@ -37,7 +37,9 @@ const ruleForm = ref<{
   steps: Array<{
     stepOrder: number
     stepName: string
-    approverType: 'role' | 'user'
+    approverType: 'Role' | 'User' | 'DirectManager' | 'ManagerLevel' | 'OrgUnitHead'
+    approverLevel: number | null
+    approverOrgUnitTypeCode: string | null
     approverRoleId: string | null
     approverUserId: string | null
     isMandatory: boolean
@@ -47,6 +49,14 @@ const ruleForm = ref<{
   steps: [],
 })
 
+const approverTypeOptions = [
+  { title: 'By Role', value: 'Role' },
+  { title: 'Specific User', value: 'User' },
+  { title: 'Direct Manager (HRIS)', value: 'DirectManager' },
+  { title: 'Manager Level +N (HRIS)', value: 'ManagerLevel' },
+  { title: 'Org Unit Head (HRIS)', value: 'OrgUnitHead' },
+]
+
 const moduleOptions = [
   { title: 'None (Always Active)', value: null },
   { title: 'UserManagement', value: 'UserManagement' },
@@ -54,6 +64,7 @@ const moduleOptions = [
   { title: 'MenuManagement', value: 'MenuManagement' },
   { title: 'ApprovalWorkflow', value: 'ApprovalWorkflow' },
   { title: 'PurchaseRequests', value: 'PurchaseRequests' },
+  { title: 'HrisCore', value: 'HrisCore' },
   { title: 'AuditTrail', value: 'AuditTrail' },
   { title: 'SystemSettings', value: 'SystemSettings' },
 ]
@@ -220,7 +231,9 @@ const openApprovalRules = async (m: MenuManageItem) => {
       steps: data.data.steps.map((s: MenuApprovalStep) => ({
         stepOrder: s.stepOrder,
         stepName: s.stepName,
-        approverType: s.approverUserId ? 'user' : 'role',
+        approverType: (s.approverType as any) || (s.approverUserId ? 'User' : 'Role'),
+        approverLevel: s.approverLevel ?? 2,
+        approverOrgUnitTypeCode: s.approverOrgUnitTypeCode ?? 'DEPARTMENT',
         approverRoleId: s.approverRoleId ?? null,
         approverUserId: s.approverUserId ?? null,
         isMandatory: s.isMandatory,
@@ -237,8 +250,10 @@ const addApprovalStep = () => {
   const nextOrder = ruleForm.value.steps.length + 1
   ruleForm.value.steps.push({
     stepOrder: nextOrder,
-    stepName: nextOrder === 1 ? 'Manager / Admin Review' : `Level ${nextOrder} Approval`,
-    approverType: 'role',
+    stepName: nextOrder === 1 ? 'Direct Manager Review' : `Level ${nextOrder} Approval`,
+    approverType: nextOrder === 1 ? 'DirectManager' : 'Role',
+    approverLevel: 2,
+    approverOrgUnitTypeCode: 'DEPARTMENT',
     approverRoleId: roles.value[0]?.id ?? null,
     approverUserId: null,
     isMandatory: true,
@@ -271,8 +286,11 @@ const saveApprovalRules = async () => {
       steps: ruleForm.value.steps.map((s, idx) => ({
         stepOrder: idx + 1,
         stepName: s.stepName,
-        approverRoleId: s.approverType === 'role' ? s.approverRoleId : null,
-        approverUserId: s.approverType === 'user' ? s.approverUserId : null,
+        approverType: s.approverType,
+        approverLevel: s.approverType === 'ManagerLevel' ? (Number(s.approverLevel) || 2) : null,
+        approverOrgUnitTypeCode: s.approverType === 'OrgUnitHead' ? (s.approverOrgUnitTypeCode || null) : null,
+        approverRoleId: s.approverType === 'User' ? null : s.approverRoleId,
+        approverUserId: s.approverType === 'User' ? s.approverUserId : null,
         isMandatory: s.isMandatory,
       })),
     })
@@ -541,18 +559,18 @@ onMounted(fetchMenus)
                 <v-col cols="12" sm="4">
                   <v-text-field v-model="step.stepName" label="Step Label" density="compact" hide-details />
                 </v-col>
-                <v-col cols="12" sm="3">
+                <v-col cols="12" sm="4">
                   <v-select
                     v-model="step.approverType"
-                    :items="[{ title: 'By Role', value: 'role' }, { title: 'Specific User', value: 'user' }]"
+                    :items="approverTypeOptions"
                     label="Assign By"
                     density="compact"
                     hide-details
                   />
                 </v-col>
-                <v-col cols="12" sm="5">
+                <v-col cols="12" sm="4">
                   <v-select
-                    v-if="step.approverType === 'role'"
+                    v-if="step.approverType === 'Role'"
                     v-model="step.approverRoleId"
                     :items="roles"
                     item-title="name"
@@ -562,12 +580,40 @@ onMounted(fetchMenus)
                     hide-details
                   />
                   <v-select
-                    v-else
+                    v-else-if="step.approverType === 'User'"
                     v-model="step.approverUserId"
                     :items="users"
                     item-title="fullName"
                     item-value="id"
                     label="Specific Approver User"
+                    density="compact"
+                    hide-details
+                  />
+                  <v-text-field
+                    v-else-if="step.approverType === 'ManagerLevel'"
+                    v-model.number="step.approverLevel"
+                    label="Levels Up (1–6)"
+                    type="number"
+                    min="1"
+                    max="6"
+                    density="compact"
+                    hide-details
+                  />
+                  <v-text-field
+                    v-else-if="step.approverType === 'OrgUnitHead'"
+                    v-model="step.approverOrgUnitTypeCode"
+                    label="Org Type Code (e.g. DIVISION)"
+                    density="compact"
+                    hide-details
+                  />
+                  <v-select
+                    v-else
+                    v-model="step.approverRoleId"
+                    :items="roles"
+                    item-title="name"
+                    item-value="id"
+                    label="Fallback Role (optional)"
+                    clearable
                     density="compact"
                     hide-details
                   />

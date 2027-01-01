@@ -60,8 +60,9 @@ public sealed class ApprovalWorkflowTests
         var clientContext = new ClientContext(Options.Create(clientConfig));
         var auditService = new DapperAuditService(currentUser, clientContext);
 
+        var recalcService = new AttendanceRecalculationService(new ShiftRosterEngine());
         var initializer = new DatabaseInitializer(
-            uow, migrationRunner, Options.Create(clientConfig), new BcryptPasswordHasher(), NullLogger<DatabaseInitializer>.Instance);
+            uow, migrationRunner, Options.Create(clientConfig), new BcryptPasswordHasher(), recalcService, NullLogger<DatabaseInitializer>.Instance);
         await initializer.InitializeAsync();
 
         var workflow = new ApprovalWorkflowService(currentUser);

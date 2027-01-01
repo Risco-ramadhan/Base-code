@@ -58,7 +58,7 @@ public sealed class RolesController(IDispatcher dispatcher) : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await dispatcher.SendAsync<UpdateRoleCommand, RoleDetailDto>(
-            new UpdateRoleCommand(id, request.Name, request.Description, request.AccentColor, request.IsDefault),
+            new UpdateRoleCommand(id, request.Name, request.Description, request.AccentColor, request.IsDefault, request.DataScope),
             cancellationToken);
         return Ok(ApiResponse<RoleDetailDto>.Ok(result, "Role updated successfully."));
     }
@@ -84,6 +84,6 @@ public sealed class RolesController(IDispatcher dispatcher) : ControllerBase
         return Ok(ApiResponse<bool>.Ok(result, "Role deleted successfully."));
     }
 
-    public sealed record UpdateRoleRequest(string Name, string? Description, string? AccentColor, bool IsDefault);
+    public sealed record UpdateRoleRequest(string Name, string? Description, string? AccentColor, bool IsDefault, string DataScope = "All");
     public sealed record UpdateRoleAccessRequest(IReadOnlyList<Guid> PermissionIds, IReadOnlyList<Guid> MenuIds);
 }

@@ -19,7 +19,10 @@ public sealed record MenuApprovalStepInputDto(
     string StepName,
     Guid? ApproverRoleId,
     Guid? ApproverUserId,
-    bool IsMandatory = true);
+    bool IsMandatory = true,
+    string ApproverType = "Role",
+    int? ApproverLevel = null,
+    string? ApproverOrgUnitTypeCode = null);
 
 public sealed record MenuApprovalStepDto(
     Guid Id,
@@ -30,7 +33,10 @@ public sealed record MenuApprovalStepDto(
     string? ApproverRoleName,
     Guid? ApproverUserId,
     string? ApproverUserName,
-    bool IsMandatory);
+    bool IsMandatory,
+    string ApproverType = "Role",
+    int? ApproverLevel = null,
+    string? ApproverOrgUnitTypeCode = null);
 
 public sealed record MenuApprovalRuleDto(
     Guid MenuId,

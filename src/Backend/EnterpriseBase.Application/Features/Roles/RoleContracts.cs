@@ -13,14 +13,16 @@ public sealed record CreateRoleCommand(
     string? AccentColor,
     bool IsDefault,
     IReadOnlyList<Guid> PermissionIds,
-    IReadOnlyList<Guid> MenuIds) : ICommand<RoleDetailDto>;
+    IReadOnlyList<Guid> MenuIds,
+    string DataScope = "All") : ICommand<RoleDetailDto>;
 
 public sealed record UpdateRoleCommand(
     Guid Id,
     string Name,
     string? Description,
     string? AccentColor,
-    bool IsDefault) : ICommand<RoleDetailDto>;
+    bool IsDefault,
+    string DataScope = "All") : ICommand<RoleDetailDto>;
 
 public sealed record UpdateRoleAccessCommand(
     Guid RoleId,
@@ -40,7 +42,8 @@ public sealed record RoleSummaryDto(
     int UserCount,
     int PermissionCount,
     int MenuCount,
-    IReadOnlyList<string> SampleUsers);
+    IReadOnlyList<string> SampleUsers,
+    string DataScope = "All");
 
 public sealed record RoleDetailDto(
     Guid Id,
@@ -51,7 +54,8 @@ public sealed record RoleDetailDto(
     bool IsSystemRole,
     bool IsDefault,
     IReadOnlyList<Guid> PermissionIds,
-    IReadOnlyList<Guid> MenuIds);
+    IReadOnlyList<Guid> MenuIds,
+    string DataScope = "All");
 
 public sealed record PermissionItemDto(
     Guid Id,

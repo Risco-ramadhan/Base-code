@@ -26,6 +26,7 @@ public class AppRole : AuditableEntity<Guid>
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string? AccentColor { get; set; }
+    public string DataScope { get; set; } = "All";
     public bool IsSystemRole { get; set; }
     public bool IsDefault { get; set; }
 

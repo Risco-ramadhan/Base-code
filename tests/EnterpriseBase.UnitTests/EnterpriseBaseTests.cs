@@ -116,8 +116,9 @@ public sealed class EnterpriseBaseTests
         var auditService = new DapperAuditService(currentUser, clientContext);
         var hasher = new BcryptPasswordHasher();
 
+        var recalcService = new AttendanceRecalculationService(new ShiftRosterEngine());
         var initializer = new DatabaseInitializer(
-            uow, migrationRunner, Options.Create(clientConfig), hasher, NullLogger<DatabaseInitializer>.Instance);
+            uow, migrationRunner, Options.Create(clientConfig), hasher, recalcService, NullLogger<DatabaseInitializer>.Instance);
 
         await initializer.InitializeAsync();
         // Run twice to confirm idempotency

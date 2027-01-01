@@ -34,8 +34,17 @@ const roleForm = ref({
   name: '',
   description: '',
   accentColor: '#1E3A5F',
+  dataScope: 'All',
   isDefault: false,
 })
+
+const dataScopeOptions = [
+  { title: 'All Organization Data', value: 'All' },
+  { title: 'Own Legal Entity Only', value: 'LegalEntity' },
+  { title: 'Own Org Unit Subtree', value: 'OrgUnitSubtree' },
+  { title: 'Direct Reports & Self', value: 'DirectReports' },
+  { title: 'Self Only (ESS)', value: 'SelfOnly' },
+]
 
 const colorPresets = ['#1E3A5F', '#0369A1', '#15803D', '#B45309', '#B91C1C', '#0F766E', '#52525B']
 
@@ -107,7 +116,7 @@ const loadAll = async () => {
 
 const openCreateRole = () => {
   editingRole.value = null
-  roleForm.value = { code: '', name: '', description: '', accentColor: '#8C57FF', isDefault: false }
+  roleForm.value = { code: '', name: '', description: '', accentColor: '#1E3A5F', dataScope: 'All', isDefault: false }
   roleDialogOpen.value = true
 }
 
@@ -117,7 +126,8 @@ const openEditRole = (role: RoleSummary) => {
     code: role.code,
     name: role.name,
     description: role.description || '',
-    accentColor: role.accentColor || '#8C57FF',
+    accentColor: role.accentColor || '#1E3A5F',
+    dataScope: role.dataScope || 'All',
     isDefault: role.isDefault,
   }
   roleDialogOpen.value = true
@@ -131,6 +141,7 @@ const saveRole = async () => {
         name: roleForm.value.name,
         description: roleForm.value.description || null,
         accentColor: roleForm.value.accentColor,
+        dataScope: roleForm.value.dataScope,
         isDefault: roleForm.value.isDefault,
       })
       snackbar.notify('Role updated.')
@@ -140,6 +151,7 @@ const saveRole = async () => {
         name: roleForm.value.name,
         description: roleForm.value.description || null,
         accentColor: roleForm.value.accentColor,
+        dataScope: roleForm.value.dataScope,
         isDefault: roleForm.value.isDefault,
         permissionIds: [],
         menuIds: [],
@@ -329,6 +341,13 @@ onMounted(loadAll)
           />
           <v-text-field v-model="roleForm.name" label="Display Name" class="mb-3" required />
           <v-textarea v-model="roleForm.description" label="Description" rows="2" class="mb-3" />
+          <v-select
+            v-model="roleForm.dataScope"
+            :items="dataScopeOptions"
+            label="HRIS Row-Level Data Scope"
+            :disabled="editingRole?.code === 'SUPER_ADMIN'"
+            class="mb-3"
+          />
 
           <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis mb-2">Badge Accent Color</div>
           <div class="d-flex ga-2 mb-4">

@@ -3,6 +3,7 @@ using Dapper;
 using EnterpriseBase.Application.Common.CQRS;
 using EnterpriseBase.Application.Common.Interfaces;
 using EnterpriseBase.Application.Features.Roles;
+using EnterpriseBase.Domain.Constants;
 using EnterpriseBase.Domain.Entities;
 using EnterpriseBase.Domain.Exceptions;
 using EnterpriseBase.Infrastructure.Persistence.Dapper;
@@ -71,7 +72,8 @@ public sealed class RoleHandlers(
                 members.Count,
                 permCounts.GetValueOrDefault(r.Id),
                 menuCounts.GetValueOrDefault(r.Id),
-                members.Take(4).ToList());
+                members.Take(4).ToList(),
+                string.IsNullOrWhiteSpace(r.DataScope) ? RoleDataScopes.All : r.DataScope);
         }).ToList();
     }
 
@@ -113,6 +115,7 @@ public sealed class RoleHandlers(
         if (dup > 0)
             throw new ConflictException($"Role code '{normalizedCode}' already exists.");
 
+        var dataScope = NormalizeDataScope(command.DataScope);
         var now = DateTime.UtcNow;
         var actor = auditService.CurrentActor;
         var role = new AppRole
@@ -121,7 +124,8 @@ public sealed class RoleHandlers(
             Code = normalizedCode,
             Name = command.Name.Trim(),
             Description = command.Description?.Trim(),
-            AccentColor = string.IsNullOrWhiteSpace(command.AccentColor) ? "#8C57FF" : command.AccentColor.Trim(),
+            AccentColor = string.IsNullOrWhiteSpace(command.AccentColor) ? "#1E3A5F" : command.AccentColor.Trim(),
+            DataScope = dataScope,
             IsDefault = command.IsDefault,
             IsSystemRole = false,
             CreatedAt = now,
@@ -130,9 +134,9 @@ public sealed class RoleHandlers(
 
         await scope.Connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO AppRoles
-                (Id, Code, Name, Description, AccentColor, IsSystemRole, IsDefault, CreatedAt, CreatedBy, IsDeleted)
+                (Id, Code, Name, Description, AccentColor, DataScope, IsSystemRole, IsDefault, CreatedAt, CreatedBy, IsDeleted)
             VALUES
-                (@Id, @Code, @Name, @Description, @AccentColor, 0, @IsDefault, @CreatedAt, @CreatedBy, 0);
+                (@Id, @Code, @Name, @Description, @AccentColor, @DataScope, 0, @IsDefault, @CreatedAt, @CreatedBy, 0);
             """, role, scope.Transaction, cancellationToken: cancellationToken));
 
         var permIds = command.PermissionIds.Distinct().ToList();
@@ -153,7 +157,7 @@ public sealed class RoleHandlers(
 
         return new RoleDetailDto(
             role.Id, role.Code, role.Name, role.Description, role.AccentColor,
-            role.IsSystemRole, role.IsDefault, permIds, menuIds);
+            role.IsSystemRole, role.IsDefault, permIds, menuIds, role.DataScope);
     }
 
     public async Task<RoleDetailDto> HandleAsync(UpdateRoleCommand command, CancellationToken cancellationToken = default)
@@ -165,6 +169,10 @@ public sealed class RoleHandlers(
             new { command.Id }, scope.Transaction, cancellationToken: cancellationToken))
             ?? throw new NotFoundException("Role not found.");
 
+        var dataScope = oldRole.Code.Equals("SUPER_ADMIN", StringComparison.OrdinalIgnoreCase)
+            ? RoleDataScopes.All
+            : NormalizeDataScope(command.DataScope);
+
         var now = DateTime.UtcNow;
         var actor = auditService.CurrentActor;
         var newRole = new AppRole
@@ -174,6 +182,7 @@ public sealed class RoleHandlers(
             Name = command.Name.Trim(),
             Description = command.Description?.Trim(),
             AccentColor = string.IsNullOrWhiteSpace(command.AccentColor) ? oldRole.AccentColor : command.AccentColor.Trim(),
+            DataScope = dataScope,
             IsDefault = command.IsDefault,
             IsSystemRole = oldRole.IsSystemRole,
             CreatedAt = oldRole.CreatedAt,
@@ -184,7 +193,7 @@ public sealed class RoleHandlers(
 
         await scope.Connection.ExecuteAsync(new CommandDefinition("""
             UPDATE AppRoles
-            SET Name = @Name, Description = @Description, AccentColor = @AccentColor,
+            SET Name = @Name, Description = @Description, AccentColor = @AccentColor, DataScope = @DataScope,
                 IsDefault = @IsDefault, UpdatedAt = @UpdatedAt, UpdatedBy = @UpdatedBy
             WHERE Id = @Id;
             """, newRole, scope.Transaction, cancellationToken: cancellationToken));
@@ -294,6 +303,15 @@ public sealed class RoleHandlers(
 
         return new RoleDetailDto(
             role.Id, role.Code, role.Name, role.Description, role.AccentColor,
-            role.IsSystemRole, role.IsDefault, permIds, menuIds);
+            role.IsSystemRole, role.IsDefault, permIds, menuIds,
+            string.IsNullOrWhiteSpace(role.DataScope) ? RoleDataScopes.All : role.DataScope);
+    }
+
+    private static string NormalizeDataScope(string? scope)
+    {
+        if (string.IsNullOrWhiteSpace(scope))
+            return RoleDataScopes.All;
+        var match = RoleDataScopes.Valid.FirstOrDefault(v => v.Equals(scope.Trim(), StringComparison.OrdinalIgnoreCase));
+        return match ?? throw new ValidationException($"Invalid DataScope '{scope}'. Allowed: {string.Join(", ", RoleDataScopes.Valid)}.");
     }
 }
