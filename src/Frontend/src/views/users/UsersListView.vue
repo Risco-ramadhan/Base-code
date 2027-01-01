@@ -170,16 +170,16 @@ onMounted(async () => {
 
 <template>
   <div>
-    <div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-5">
+    <div class="eb-page-header">
       <div>
-        <div class="text-h5 font-weight-bold">User Management</div>
-        <div class="text-body-2 text-medium-emphasis">
-          Manage identities, assign multiple RBAC roles, and control account status
-        </div>
+        <h1 class="eb-page-title">Users</h1>
+        <p class="eb-page-subtitle">
+          Manage accounts, role assignments, and sign-in status.
+        </p>
       </div>
 
-      <v-btn v-can="'Identity.Users.Create'" color="primary" prepend-icon="mdi-plus" @click="openCreateDialog">
-        Add New User
+      <v-btn v-can="'Identity.Users.Create'" color="primary" size="small" prepend-icon="mdi-plus" @click="openCreateDialog">
+        Add User
       </v-btn>
     </div>
 

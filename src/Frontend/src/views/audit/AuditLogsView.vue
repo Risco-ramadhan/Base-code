@@ -66,6 +66,13 @@ const openDiff = (log: AuditLogItem) => {
   diffDialogOpen.value = true
 }
 
+const clearFilters = () => {
+  search.value = ''
+  actionFilter.value = null
+  page.value = 1
+  fetchLogs()
+}
+
 watch(actionFilter, () => {
   page.value = 1
   fetchLogs()
@@ -76,10 +83,12 @@ onMounted(fetchLogs)
 
 <template>
   <div>
-    <div class="mb-5">
-      <div class="text-h5 font-weight-bold">Automated Audit Trail</div>
-      <div class="text-body-2 text-medium-emphasis">
-        Captured automatically by EF Core AuditableEntityInterceptor with sensitive fields redacted
+    <div class="eb-page-header">
+      <div>
+        <h1 class="eb-page-title">Audit Trail</h1>
+        <p class="eb-page-subtitle">
+          Recorded entity changes with sensitive fields redacted before persistence.
+        </p>
       </div>
     </div>
 
@@ -107,7 +116,7 @@ onMounted(fetchLogs)
             />
           </v-col>
           <v-col cols="12" sm="6" md="2" class="d-flex align-center">
-            <v-btn block variant="tonal" color="primary" prepend-icon="mdi-refresh" @click="fetchLogs">
+            <v-btn block variant="outlined" color="secondary" prepend-icon="mdi-refresh" @click="fetchLogs">
               Refresh
             </v-btn>
           </v-col>
@@ -126,23 +135,24 @@ onMounted(fetchLogs)
         @update:options="fetchLogs"
       >
         <template #item.createdAt="{ item }">
-          <span class="text-caption">{{ new Date(item.createdAt).toLocaleString() }}</span>
+          <span class="eb-mono eb-tabular text-caption">{{ new Date(item.createdAt).toLocaleString() }}</span>
         </template>
 
         <template #item.userName="{ item }">
           <div class="text-body-2 font-weight-medium">{{ item.userName || 'SYSTEM' }}</div>
-          <div class="text-caption text-medium-emphasis">{{ item.ipAddress || 'local' }}</div>
+          <div class="eb-mono text-caption text-medium-emphasis">{{ item.ipAddress || 'local' }}</div>
         </template>
 
         <template #item.action="{ item }">
-          <v-chip size="small" :color="actionColor(item.action)" variant="tonal" class="font-weight-semibold">
-            {{ item.action }}
-          </v-chip>
+          <span class="eb-status-badge eb-status-badge--sm">
+            <span class="eb-status-dot" :style="{ backgroundColor: `rgb(var(--v-theme-${actionColor(item.action)}))` }" />
+            <span>{{ item.action }}</span>
+          </span>
         </template>
 
         <template #item.entityName="{ item }">
-          <div class="text-body-2 font-weight-semibold">{{ item.entityName }}</div>
-          <div class="text-caption text-medium-emphasis text-truncate" style="max-width: 180px">{{ item.entityId }}</div>
+          <div class="eb-mono font-weight-medium">{{ item.entityName }}</div>
+          <div class="eb-mono text-caption text-medium-emphasis text-truncate" style="max-width: 180px">{{ item.entityId }}</div>
         </template>
 
         <template #item.affectedColumns="{ item }">
@@ -150,9 +160,23 @@ onMounted(fetchLogs)
         </template>
 
         <template #item.actions="{ item }">
-          <v-btn size="small" variant="tonal" color="primary" prepend-icon="mdi-code-json" @click="openDiff(item)">
-            Inspect JSON
+          <v-btn size="x-small" variant="outlined" color="secondary" prepend-icon="mdi-code-json" @click="openDiff(item)">
+            Inspect
           </v-btn>
+        </template>
+
+        <template #no-data>
+          <div class="text-center py-10 px-4">
+            <v-icon size="28" color="medium-emphasis" class="mb-2">mdi-history</v-icon>
+            <div class="text-body-2 font-weight-medium">No audit events recorded yet</div>
+            <div class="text-caption text-medium-emphasis mt-1 mb-4">
+              <span v-if="search || actionFilter">No events match your current search or action filter.</span>
+              <span v-else>Create, update, or delete actions on tracked records will appear here automatically.</span>
+            </div>
+            <v-btn v-if="search || actionFilter" variant="outlined" color="secondary" size="small" @click="clearFilters">
+              Clear filters
+            </v-btn>
+          </div>
         </template>
       </v-data-table-server>
     </v-card>

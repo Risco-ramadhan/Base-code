@@ -51,14 +51,14 @@ public sealed class InitialSuperAdminOptions
 
 public sealed class ClientBrandingOptions
 {
-    public string AppName { get; set; } = "Materio Core";
-    public string AppTagline { get; set; } = "Enterprise Portal";
-    public string LogoText { get; set; } = "MATERIO";
+    public string AppName { get; set; } = "EnterpriseBase";
+    public string AppTagline { get; set; } = "Operations & Approval Workspace";
+    public string LogoText { get; set; } = "ENTERPRISE";
     public string? LogoUrl { get; set; }
-    public string PrimaryColor { get; set; } = "#8C57FF";
-    public string SecondaryColor { get; set; } = "#8A8D93";
+    public string PrimaryColor { get; set; } = "#1E3A5F";
+    public string SecondaryColor { get; set; } = "#52525B";
     public string DefaultTheme { get; set; } = "light";
-    public string Skin { get; set; } = "default";
+    public string Skin { get; set; } = "bordered";
     public string FooterCopyright { get; set; } = "© 2026 EnterpriseBase.";
 }
 
@@ -69,8 +69,35 @@ public sealed class JwtSettings
     public string SecretKey { get; set; } = string.Empty;
     public string Issuer { get; set; } = "EnterpriseBase";
     public string Audience { get; set; } = "EnterpriseBase.Client";
-    public int AccessTokenExpirationMinutes { get; set; } = 60;
+    public int AccessTokenExpirationMinutes { get; set; } = 30;
     public int RefreshTokenExpirationDays { get; set; } = 7;
+}
+
+public sealed class JwtSettingsValidator : IValidateOptions<JwtSettings>
+{
+    public ValidateOptionsResult Validate(string? name, JwtSettings options)
+    {
+        var failures = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(options.SecretKey) || options.SecretKey.Length < 32)
+            failures.Add("JwtSettings:SecretKey must be at least 32 characters long.");
+
+        if (string.IsNullOrWhiteSpace(options.Issuer))
+            failures.Add("JwtSettings:Issuer is required.");
+
+        if (string.IsNullOrWhiteSpace(options.Audience))
+            failures.Add("JwtSettings:Audience is required.");
+
+        if (options.AccessTokenExpirationMinutes is < 5 or > 1440)
+            failures.Add("JwtSettings:AccessTokenExpirationMinutes must be between 5 and 1440.");
+
+        if (options.RefreshTokenExpirationDays is < 1 or > 90)
+            failures.Add("JwtSettings:RefreshTokenExpirationDays must be between 1 and 90.");
+
+        return failures.Count > 0
+            ? ValidateOptionsResult.Fail(failures)
+            : ValidateOptionsResult.Success;
+    }
 }
 
 public sealed class ClientConfigurationValidator : IValidateOptions<ClientConfigurationOptions>

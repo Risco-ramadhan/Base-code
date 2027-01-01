@@ -1,9 +1,21 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import api from '@/services/api'
 import { useClientConfigStore } from '@/stores/clientConfig'
+import type { ApiResponse, PublicClientInfo } from '@/types/api'
 
 const clientStore = useClientConfigStore()
-const info = computed(() => clientStore.clientInfo)
+const serverDetails = ref<PublicClientInfo | null>(null)
+const info = computed(() => serverDetails.value ?? clientStore.clientInfo)
+
+onMounted(async () => {
+  try {
+    const { data } = await api.get<ApiResponse<PublicClientInfo>>('/system/server-details')
+    serverDetails.value = data.data
+  } catch {
+    // Fall back to public client info if unavailable
+  }
+})
 
 const customizationPaths = [
   {
@@ -31,10 +43,12 @@ const customizationPaths = [
 
 <template>
   <div>
-    <div class="mb-5">
-      <div class="text-h5 font-weight-bold">Client Server Setup & Isolation</div>
-      <div class="text-body-2 text-medium-emphasis">
-        Live read-only inspection of this isolated 1-Client-1-Server deployment loaded from pre-startup configuration
+    <div class="eb-page-header">
+      <div>
+        <h1 class="eb-page-title">System Profile</h1>
+        <p class="eb-page-subtitle">
+          Read-only inspection of this isolated client deployment configuration.
+        </p>
       </div>
     </div>
 

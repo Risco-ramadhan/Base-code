@@ -291,16 +291,16 @@ onMounted(fetchMenus)
 
 <template>
   <div>
-    <div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-5">
+    <div class="eb-page-header">
       <div>
-        <div class="text-h5 font-weight-bold">Dynamic Menu & Approval Rule Management</div>
-        <div class="text-body-2 text-medium-emphasis">
-          Manage Materio sidebar navigation tree and configure Multi-Level Approval Steps per menu
-        </div>
+        <h1 class="eb-page-title">Menus &amp; Approval Rules</h1>
+        <p class="eb-page-subtitle">
+          Manage sidebar navigation hierarchy and multi-step approval rules per menu.
+        </p>
       </div>
 
-      <v-btn v-can="'System.Menus.Create'" color="primary" prepend-icon="mdi-plus" @click="openCreate">
-        Add Menu Item
+      <v-btn v-can="'System.Menus.Create'" color="primary" size="small" prepend-icon="mdi-plus" @click="openCreate">
+        Add Menu
       </v-btn>
     </div>
 

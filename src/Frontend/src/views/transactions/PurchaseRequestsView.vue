@@ -52,13 +52,26 @@ const timelineOpen = ref(false)
 const selectedInstanceId = ref<string | null>(null)
 
 const headers = [
-  { title: 'Document & Title', key: 'documentNumber', sortable: false },
+  { title: 'Document & Title', key: 'documentNumber', sortable: false, minWidth: '240px' },
   { title: 'Department & Vendor', key: 'department', sortable: false },
-  { title: 'Total Amount', key: 'totalAmount', sortable: false },
-  { title: 'Lifecycle Status', key: 'approvalStatus', sortable: false },
-  { title: 'Remarks / Finalized', key: 'statusRemarks', sortable: false },
+  { title: 'Total Amount', key: 'totalAmount', sortable: false, align: 'end' as const },
+  { title: 'Status', key: 'approvalStatus', sortable: false },
+  { title: 'Remarks', key: 'statusRemarks', sortable: false },
   { title: 'Actions', key: 'actions', sortable: false, align: 'end' as const },
 ]
+
+const handleRowClick = (_event: Event, payload: { item: PurchaseRequestItem }) => {
+  if (payload.item.approvalInstanceId) {
+    openTimeline(payload.item)
+  }
+}
+
+const clearFilters = () => {
+  search.value = ''
+  statusFilter.value = null
+  page.value = 1
+  fetchList()
+}
 
 const formatCurrency = (amount: number, currency: string) =>
   `${currency} ${new Intl.NumberFormat('id-ID').format(amount)}`
@@ -208,81 +221,65 @@ onMounted(fetchList)
 <template>
   <div>
     <!-- Header -->
-    <div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-4">
+    <div class="eb-page-header">
       <div>
-        <div class="text-h5 font-weight-bold">Purchase Requests (Approvable Menu Sample)</div>
-        <div class="text-body-2 text-medium-emphasis">
-          Demonstrates full Menu-Bound Approval Lifecycle: Draft → Pending (Multi-Level) → Approved → Void / Rejected (Final)
-        </div>
+        <h1 class="eb-page-title">Purchase Requests</h1>
+        <p class="eb-page-subtitle">
+          <span v-if="menuRequiresApproval">
+            Multi-level approval active · {{ menuApprovalStepsCount }} step{{ menuApprovalStepsCount > 1 ? 's' : '' }} required before approval.
+          </span>
+          <span v-else>
+            Direct approval active · submitted drafts are approved immediately.
+          </span>
+        </p>
       </div>
 
       <div class="d-flex ga-2">
         <v-btn
           v-can="'System.Menus.ManageApprovalRules'"
-          variant="tonal"
+          variant="outlined"
           color="secondary"
+          size="small"
           prepend-icon="mdi-shield-check-outline"
           @click="router.push('/menus')"
         >
-          Configure Menu Rules
+          Approval Rules
         </v-btn>
-        <v-btn v-can="'Transactions.PurchaseRequests.Create'" color="primary" prepend-icon="mdi-plus" @click="openCreate">
-          New Purchase Request
+        <v-btn v-can="'Transactions.PurchaseRequests.Create'" color="primary" size="small" prepend-icon="mdi-plus" @click="openCreate">
+          New Request
         </v-btn>
       </div>
     </div>
 
-    <!-- Live Menu Approval Rule Banner -->
-    <v-alert
-      :type="menuRequiresApproval ? 'info' : 'success'"
-      variant="tonal"
-      density="compact"
-      class="mb-5 rounded-lg"
-    >
-      <div class="d-flex flex-wrap align-center justify-space-between ga-2">
-        <span v-if="menuRequiresApproval">
-          <strong>Active Menu Policy (PURCHASE_REQUESTS):</strong> Multi-Level Approval Enabled
-          (<strong>{{ menuApprovalStepsCount }} Step{{ menuApprovalStepsCount > 1 ? 's' : '' }}</strong>).
-          Drafts enter <strong>Pending</strong> upon submission; <strong>Rejected</strong> &amp; <strong>Void</strong> are Final.
-        </span>
-        <span v-else>
-          <strong>Active Menu Policy (PURCHASE_REQUESTS):</strong> Approval Disabled — Submitting a Draft automatically sets status to <strong>Approved</strong>.
-        </span>
-      </div>
-    </v-alert>
-
-    <!-- Clickable 5-State KPI Filter Cards -->
-    <v-row dense class="mb-5">
-      <v-col
-        v-for="card in [
-          { status: 'Draft' as ApprovalStatus, count: counts.draft, color: 'secondary', icon: 'mdi-file-edit-outline' },
-          { status: 'Pending' as ApprovalStatus, count: counts.pending, color: 'warning', icon: 'mdi-clock-outline' },
-          { status: 'Approved' as ApprovalStatus, count: counts.approved, color: 'success', icon: 'mdi-check-circle-outline' },
-          { status: 'Rejected' as ApprovalStatus, count: counts.rejected, color: 'error', icon: 'mdi-close-circle-outline' },
-          { status: 'Void' as ApprovalStatus, count: counts.void, color: 'deep-purple-lighten-1', icon: 'mdi-cancel' },
-        ]"
-        :key="card.status"
-        cols="6"
-        sm="4"
-        md
+    <!-- Inline Status Filter Segments (replaces 5 colorful KPI cards) -->
+    <div class="eb-segment-bar mb-4" role="tablist" aria-label="Filter by status">
+      <button
+        type="button"
+        class="eb-segment-btn"
+        :class="{ 'eb-segment-btn--active': statusFilter === null }"
+        @click="statusFilter = null"
       >
-        <v-card
-          class="materio-card pa-4 cursor-pointer"
-          :style="statusFilter === card.status ? 'outline: 2px solid rgb(var(--v-theme-primary))' : ''"
-          @click="toggleStatusCard(card.status)"
-        >
-          <div class="d-flex align-center justify-space-between">
-            <div>
-              <div class="text-h5 font-weight-bold">{{ card.count }}</div>
-              <div class="text-caption font-weight-semibold text-medium-emphasis">{{ card.status }}</div>
-            </div>
-            <v-avatar :color="card.color" variant="tonal" size="38" rounded="lg">
-              <v-icon :color="card.color" size="20">{{ card.icon }}</v-icon>
-            </v-avatar>
-          </div>
-        </v-card>
-      </v-col>
-    </v-row>
+        <span>All</span>
+        <span class="eb-segment-count">{{ counts.draft + counts.pending + counts.approved + counts.rejected + counts.void }}</span>
+      </button>
+      <button
+        v-for="seg in [
+          { status: 'Draft' as ApprovalStatus, count: counts.draft },
+          { status: 'Pending' as ApprovalStatus, count: counts.pending },
+          { status: 'Approved' as ApprovalStatus, count: counts.approved },
+          { status: 'Rejected' as ApprovalStatus, count: counts.rejected },
+          { status: 'Void' as ApprovalStatus, count: counts.void },
+        ]"
+        :key="seg.status"
+        type="button"
+        class="eb-segment-btn"
+        :class="{ 'eb-segment-btn--active': statusFilter === seg.status }"
+        @click="toggleStatusCard(seg.status)"
+      >
+        <span>{{ seg.status }}</span>
+        <span class="eb-segment-count">{{ seg.count }}</span>
+      </button>
+    </div>
 
     <!-- Data Table -->
     <v-card class="materio-card">
@@ -324,22 +321,24 @@ onMounted(fetchList)
         :items="items"
         :items-length="totalCount"
         :loading="loading"
+        class="eb-table-clickable"
         @update:options="fetchList"
+        @click:row="handleRowClick"
       >
         <template #item.documentNumber="{ item }">
-          <div class="py-2">
-            <div class="text-body-2 font-weight-bold text-primary">{{ item.documentNumber }}</div>
-            <div class="text-body-2 font-weight-medium">{{ item.title }}</div>
+          <div class="py-2" style="max-width: 280px">
+            <div class="eb-mono font-weight-medium text-primary text-no-wrap">{{ item.documentNumber }}</div>
+            <div class="text-body-2 font-weight-medium eb-clamp-2" :title="item.title">{{ item.title }}</div>
           </div>
         </template>
 
         <template #item.department="{ item }">
-          <div class="text-body-2 font-weight-medium">{{ item.department }}</div>
-          <div class="text-caption text-medium-emphasis">{{ item.vendorName }}</div>
+          <div class="text-body-2 font-weight-medium text-no-wrap">{{ item.department }}</div>
+          <div class="text-caption text-medium-emphasis text-no-wrap">{{ item.vendorName }}</div>
         </template>
 
         <template #item.totalAmount="{ item }">
-          <span class="text-body-2 font-weight-semibold">{{ formatCurrency(item.totalAmount, item.currency) }}</span>
+          <span class="eb-mono eb-tabular font-weight-medium text-no-wrap">{{ formatCurrency(item.totalAmount, item.currency) }}</span>
         </template>
 
         <template #item.approvalStatus="{ item }">
@@ -438,15 +437,10 @@ onMounted(fetchList)
             </template>
 
             <!-- Terminal badge for REJECTED / VOID -->
-            <v-chip
-              v-else
-              size="x-small"
-              variant="outlined"
-              color="secondary"
-              prepend-icon="mdi-lock-outline"
-            >
-              Final
-            </v-chip>
+            <span v-else class="eb-status-badge eb-status-badge--sm text-medium-emphasis">
+              <v-icon size="11">mdi-lock-outline</v-icon>
+              <span>Final</span>
+            </span>
 
             <!-- Timeline inspection button for all non-Draft documents -->
             <v-btn
@@ -454,11 +448,25 @@ onMounted(fetchList)
               icon
               size="small"
               variant="text"
-              color="info"
-              title="View Approval Timeline"
-              @click="openTimeline(item)"
+              color="medium-emphasis"
+              title="Open review drawer"
+              @click.stop="openTimeline(item)"
             >
-              <v-icon size="18">mdi-timeline-text-outline</v-icon>
+              <v-icon size="18">mdi-dock-right</v-icon>
+            </v-btn>
+          </div>
+        </template>
+
+        <template #no-data>
+          <div class="text-center py-10 px-4">
+            <v-icon size="28" color="medium-emphasis" class="mb-2">mdi-file-document-outline</v-icon>
+            <div class="text-body-2 font-weight-medium">No purchase requests match</div>
+            <div class="text-caption text-medium-emphasis mt-1 mb-4">
+              <span v-if="search || statusFilter">Try adjusting your search or status filter.</span>
+              <span v-else>Create a new request to start an approval workflow.</span>
+            </div>
+            <v-btn v-if="search || statusFilter" variant="outlined" color="secondary" size="small" @click="clearFilters">
+              Clear filters
             </v-btn>
           </div>
         </template>

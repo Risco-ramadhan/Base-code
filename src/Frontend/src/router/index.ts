@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useClientConfigStore } from '@/stores/clientConfig'
 import { resolveClientView } from '@/clients/clientViewResolver'
+import { registerAuthFailureHandler } from '@/services/api'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -111,6 +112,21 @@ router.beforeEach(async (to) => {
   }
 
   return true
+})
+
+router.afterEach((to) => {
+  const clientStore = useClientConfigStore()
+  const appName = clientStore.branding.appName || 'EnterpriseBase'
+  const pageTitle = to.meta.title as string | undefined
+  document.title = pageTitle ? `${pageTitle} · ${appName}` : appName
+})
+
+registerAuthFailureHandler(() => {
+  const authStore = useAuthStore()
+  authStore.clearSession()
+  if (router.currentRoute.value.name !== 'login') {
+    router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
+  }
 })
 
 export default router

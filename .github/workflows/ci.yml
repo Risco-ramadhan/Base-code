@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend:
+    name: Backend (.NET 10)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore EnterpriseBase.sln
+      - name: Build
+        run: dotnet build EnterpriseBase.sln --no-restore -c Release
+      - name: Test
+        run: dotnet test EnterpriseBase.sln --no-build -c Release --verbosity normal
+
+  frontend:
+    name: Frontend (Vue 3 + TypeScript)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/Frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/Frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Type-check & Build
+        run: npm run build

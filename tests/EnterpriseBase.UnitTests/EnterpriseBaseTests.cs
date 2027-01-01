@@ -136,7 +136,7 @@ public sealed class EnterpriseBaseTests
             RefreshTokenExpirationDays = 7
         });
         var tokenService = new JwtTokenService(jwtSettings, clientContext);
-        var authHandlers = new AuthHandlers(factory, hasher, tokenService, clientContext);
+        var authHandlers = new AuthHandlers(factory, hasher, tokenService, clientContext, auditService);
 
         var authResult = await authHandlers.HandleAsync(new LoginCommand("admin@test.local", "AdminPassword123!"));
         Assert.False(string.IsNullOrWhiteSpace(authResult.AccessToken));

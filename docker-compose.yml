@@ -1,0 +1,17 @@
+services:
+  enterprise-base:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      CLIENT_CONFIG_PATH: /app/clients/client-enterprise-b.json
+      JwtSettings__SecretKey: "${JWT_SECRET_KEY:-ReplaceThisWithAStrong32PlusCharacterSecretKey!}"
+    volumes:
+      - app_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  app_data:

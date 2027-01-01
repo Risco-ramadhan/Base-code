@@ -1,0 +1,10 @@
+.git
+.gitignore
+**/bin
+**/obj
+**/node_modules
+src/Frontend/dist
+*.db
+*.log
+.vs
+.vscode

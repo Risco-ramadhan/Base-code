@@ -13,7 +13,8 @@ public sealed class AuthHandlers(
     ISqlConnectionFactory connectionFactory,
     IPasswordHasher passwordHasher,
     ITokenService tokenService,
-    IClientContext clientContext) :
+    IClientContext clientContext,
+    IDapperAuditService auditService) :
     ICommandHandler<LoginCommand, AuthResponse>,
     ICommandHandler<RefreshTokenCommand, AuthResponse>,
     ICommandHandler<LogoutCommand, bool>,
@@ -34,12 +35,45 @@ public sealed class AuthHandlers(
             new CommandDefinition(sql, new { Identifier = identifier }, cancellationToken: cancellationToken));
 
         if (user is null || !passwordHasher.VerifyPassword(command.Password, user.PasswordHash))
+        {
+            await auditService.WriteEventAsync(
+                lease.Connection,
+                null,
+                "LOGIN_FAILED",
+                "Auth",
+                identifier,
+                identifier,
+                new Dictionary<string, object?> { ["Reason"] = "Invalid credentials" },
+                cancellationToken);
             throw new UnauthorizedException("Invalid username/email or password.");
+        }
 
         if (!user.IsActive)
+        {
+            await auditService.WriteEventAsync(
+                lease.Connection,
+                null,
+                "LOGIN_FAILED",
+                "Auth",
+                user.Id,
+                user.Username,
+                new Dictionary<string, object?> { ["Reason"] = "Account deactivated" },
+                cancellationToken);
             throw new ForbiddenException("Your account has been deactivated. Please contact your administrator.");
+        }
 
-        return await IssueTokensAndBuildSessionAsync(lease.Connection, user, cancellationToken);
+        var response = await IssueTokensAndBuildSessionAsync(lease.Connection, user, cancellationToken);
+        await auditService.WriteEventAsync(
+            lease.Connection,
+            null,
+            "LOGIN_SUCCESS",
+            "Auth",
+            user.Id,
+            user.Username,
+            new Dictionary<string, object?> { ["Roles"] = string.Join(", ", response.User.Roles) },
+            cancellationToken);
+
+        return response;
     }
 
     public async Task<AuthResponse> HandleAsync(RefreshTokenCommand command, CancellationToken cancellationToken = default)
@@ -72,6 +106,19 @@ public sealed class AuthHandlers(
             """,
             new { command.UserId, Now = DateTime.UtcNow },
             cancellationToken: cancellationToken));
+
+        if (affected > 0)
+        {
+            await auditService.WriteEventAsync(
+                lease.Connection,
+                null,
+                "LOGOUT",
+                "Auth",
+                command.UserId,
+                auditService.CurrentActor,
+                null,
+                cancellationToken);
+        }
 
         return affected > 0;
     }

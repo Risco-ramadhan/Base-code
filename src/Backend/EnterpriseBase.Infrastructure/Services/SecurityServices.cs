@@ -29,13 +29,13 @@ public sealed class ClientContext(IOptions<ClientConfigurationOptions> options) 
 public sealed class DefaultClientDashboardEnricher : IClientDashboardEnricher
 {
     public string GetWelcomeSubtitle(ClientConfigurationOptions config) =>
-        $"Isolated server instance configured for {config.ClientName} ({config.ClientCode}) on {config.Database.Provider}.";
+        $"Operations workspace for {config.ClientName}.";
 
     public IReadOnlyList<string> GetClientHighlights(ClientConfigurationOptions config) =>
     [
-        $"Edition: {config.Edition} ({config.EnvironmentLabel})",
-        $"Active Database Provider: {config.Database.Provider}",
-        "Core EnterpriseBase services active (no client override registered)"
+        $"{config.Edition} workspace ({config.EnvironmentLabel})",
+        $"{config.Modules.Count(m => m.Value)} modules enabled for this organization",
+        "Role-based access control and approval tracking active"
     ];
 }
 

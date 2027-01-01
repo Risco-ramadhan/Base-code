@@ -33,11 +33,11 @@ const roleForm = ref({
   code: '',
   name: '',
   description: '',
-  accentColor: '#8C57FF',
+  accentColor: '#1E3A5F',
   isDefault: false,
 })
 
-const colorPresets = ['#8C57FF', '#16B1FF', '#56CA00', '#FFB400', '#FF4C51', '#10B981', '#EC4899']
+const colorPresets = ['#1E3A5F', '#0369A1', '#15803D', '#B45309', '#B91C1C', '#0F766E', '#52525B']
 
 const flattenedMenus = computed(() => {
   const flat: Array<MenuManageItem & { depth: number }> = []
@@ -203,16 +203,16 @@ onMounted(loadAll)
 
 <template>
   <div>
-    <div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-5">
+    <div class="eb-page-header">
       <div>
-        <div class="text-h5 font-weight-bold">Roles & Permission Matrix</div>
-        <div class="text-body-2 text-medium-emphasis">
-          Dynamic RBAC: define roles, assign granular API permissions, and control sidebar menu access per role
-        </div>
+        <h1 class="eb-page-title">Roles &amp; Permissions</h1>
+        <p class="eb-page-subtitle">
+          Define access roles, assign permissions, and configure sidebar visibility.
+        </p>
       </div>
 
-      <v-btn v-can="'Identity.Roles.Create'" color="primary" prepend-icon="mdi-shield-plus-outline" @click="openCreateRole">
-        Create New Role
+      <v-btn v-can="'Identity.Roles.Create'" color="primary" size="small" prepend-icon="mdi-shield-plus-outline" @click="openCreateRole">
+        New Role
       </v-btn>
     </div>
 

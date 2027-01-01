@@ -6,6 +6,7 @@ public class ApiResponse<T>
     public string Message { get; set; } = string.Empty;
     public T? Data { get; set; }
     public string? ErrorCode { get; set; }
+    public string? TraceId { get; set; }
     public Dictionary<string, string[]>? Errors { get; set; }
     public DateTime Timestamp { get; set; } = DateTime.UtcNow;
 
@@ -16,12 +17,17 @@ public class ApiResponse<T>
         Data = data
     };
 
-    public static ApiResponse<T> Fail(string message, string? errorCode = null, Dictionary<string, string[]>? errors = null) => new()
+    public static ApiResponse<T> Fail(
+        string message,
+        string? errorCode = null,
+        Dictionary<string, string[]>? errors = null,
+        string? traceId = null) => new()
     {
         Success = false,
         Message = message,
         ErrorCode = errorCode,
-        Errors = errors
+        Errors = errors,
+        TraceId = traceId
     };
 }
 

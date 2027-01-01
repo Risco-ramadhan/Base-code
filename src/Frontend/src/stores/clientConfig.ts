@@ -7,17 +7,20 @@ import type { ApiResponse, PublicClientInfo } from '@/types/api'
 export const useClientConfigStore = defineStore('clientConfig', () => {
   const clientInfo = ref<PublicClientInfo | null>(null)
   const loaded = ref(false)
-  const skin = ref<'default' | 'bordered'>('default')
-  const activePrimaryColor = ref('#8C57FF')
+  const skin = ref<'default' | 'bordered'>('bordered')
+  const density = ref<'comfortable' | 'compact'>(
+    localStorage.getItem('eb_density') === 'compact' ? 'compact' : 'comfortable',
+  )
+  const activePrimaryColor = ref('#1E3A5F')
 
   const branding = computed(() => clientInfo.value?.branding ?? {
-    appName: 'Materio Core',
-    appTagline: 'Enterprise Multi-Client Base Portal',
-    logoText: 'MATERIO',
-    primaryColor: '#8C57FF',
-    secondaryColor: '#8A8D93',
+    appName: 'EnterpriseBase',
+    appTagline: 'Operations & Approval Workspace',
+    logoText: 'ENTERPRISE',
+    primaryColor: '#1E3A5F',
+    secondaryColor: '#52525B',
     defaultTheme: 'light',
-    skin: 'default',
+    skin: 'bordered',
     footerCopyright: '© 2026 EnterpriseBase.',
   })
 
@@ -29,7 +32,7 @@ export const useClientConfigStore = defineStore('clientConfig', () => {
 
     vuetify.theme.global.name.value = targetTheme
 
-    const savedPrimary = localStorage.getItem('eb_primary_color') || info.branding.primaryColor || '#8C57FF'
+    const savedPrimary = localStorage.getItem('eb_primary_color') || info.branding.primaryColor || '#1E3A5F'
     setPrimaryColor(savedPrimary, false)
 
     const savedSkin = localStorage.getItem('eb_skin')
@@ -57,10 +60,17 @@ export const useClientConfigStore = defineStore('clientConfig', () => {
     localStorage.setItem('eb_skin', nextSkin)
   }
 
+  const setDensity = (nextDensity: 'comfortable' | 'compact') => {
+    density.value = nextDensity
+    localStorage.setItem('eb_density', nextDensity)
+  }
+
   const resetBrandingOverrides = () => {
     localStorage.removeItem('eb_primary_color')
     localStorage.removeItem('eb_theme')
     localStorage.removeItem('eb_skin')
+    localStorage.removeItem('eb_density')
+    density.value = 'comfortable'
     if (clientInfo.value) {
       applyThemeFromClient(clientInfo.value)
     }
@@ -91,12 +101,14 @@ export const useClientConfigStore = defineStore('clientConfig', () => {
     clientInfo,
     loaded,
     skin,
+    density,
     activePrimaryColor,
     branding,
     fetchClientInfo,
     setPrimaryColor,
     setThemeMode,
     setSkin,
+    setDensity,
     resetBrandingOverrides,
     isModuleEnabled,
     isFeatureEnabled,

@@ -6,8 +6,8 @@
     "Edition": "Standard",
     "EnvironmentLabel": "Client-B Preset",
     "Database": {
-      "Provider": "PostgreSql",
-      "ConnectionString": "Host=localhost;Port=5432;Database=enterprise_base_emerald;Username=postgres;Password=postgres",
+      "Provider": "Sqlite",
+      "ConnectionString": "Data Source=data/emerald-corp.db",
       "AutoMigrateOnStartup": true,
       "AutoSeedOnStartup": true
     },
@@ -21,8 +21,8 @@
       "AppName": "Emerald Workspace",
       "AppTagline": "Integrated Business Platform",
       "LogoText": "EMERALD",
-      "PrimaryColor": "#10B981",
-      "SecondaryColor": "#64748B",
+      "PrimaryColor": "#0F766E",
+      "SecondaryColor": "#52525B",
       "DefaultTheme": "light",
       "Skin": "bordered",
       "FooterCopyright": "© 2026 PT Emerald Digital Sejahtera."

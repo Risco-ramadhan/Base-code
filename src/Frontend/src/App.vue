@@ -8,6 +8,8 @@ const snackbar = useSnackbarStore()
 
 const appClasses = computed(() => ({
   'materio-skin-bordered': clientStore.skin === 'bordered',
+  'materio-skin-default': clientStore.skin === 'default',
+  'eb-density-compact': clientStore.density === 'compact',
 }))
 </script>
 

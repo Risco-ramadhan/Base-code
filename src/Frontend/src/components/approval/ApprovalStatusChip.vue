@@ -19,33 +19,27 @@ const props = withDefaults(
 const meta = computed(() => {
   switch (props.status) {
     case 'Draft':
-      return { color: 'secondary', icon: 'mdi-file-edit-outline', label: 'Draft' }
+      return { dot: 'rgb(var(--v-theme-secondary))', label: 'Draft' }
     case 'Pending':
       return {
-        color: 'warning',
-        icon: 'mdi-clock-outline',
-        label: props.totalSteps > 0 ? `Pending (${props.currentStep}/${props.totalSteps})` : 'Pending',
+        dot: 'rgb(var(--v-theme-warning))',
+        label: props.totalSteps > 0 ? `Pending · ${props.currentStep}/${props.totalSteps}` : 'Pending',
       }
     case 'Approved':
-      return { color: 'success', icon: 'mdi-check-circle-outline', label: 'Approved' }
+      return { dot: 'rgb(var(--v-theme-success))', label: 'Approved' }
     case 'Rejected':
-      return { color: 'error', icon: 'mdi-close-circle-outline', label: 'Rejected' }
+      return { dot: 'rgb(var(--v-theme-error))', label: 'Rejected' }
     case 'Void':
-      return { color: 'deep-purple-lighten-1', icon: 'mdi-cancel', label: 'Void' }
+      return { dot: '#71717A', label: 'Void' }
     default:
-      return { color: 'secondary', icon: 'mdi-help-circle-outline', label: props.status }
+      return { dot: 'rgb(var(--v-theme-secondary))', label: props.status }
   }
 })
 </script>
 
 <template>
-  <v-chip
-    :size="size"
-    :color="meta.color"
-    variant="tonal"
-    :prepend-icon="meta.icon"
-    class="font-weight-semibold"
-  >
-    {{ meta.label }}
-  </v-chip>
+  <span class="eb-status-badge eb-tabular" :class="{ 'eb-status-badge--sm': size === 'x-small' }">
+    <span class="eb-status-dot" :style="{ backgroundColor: meta.dot }" />
+    <span>{{ meta.label }}</span>
+  </span>
 </template>

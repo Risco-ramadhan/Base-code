@@ -115,6 +115,15 @@ public sealed class SystemController(IDispatcher dispatcher) : ControllerBase
         return Ok(ApiResponse<PublicClientInfoDto>.Ok(result));
     }
 
+    [HttpGet("server-details")]
+    [HasPermission(Permissions.ClientConfig.View)]
+    public async Task<ActionResult<ApiResponse<PublicClientInfoDto>>> GetServerDetails(CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.QueryAsync<GetServerDetailsQuery, PublicClientInfoDto>(
+            new GetServerDetailsQuery(), cancellationToken);
+        return Ok(ApiResponse<PublicClientInfoDto>.Ok(result));
+    }
+
     [HttpGet("dashboard-stats")]
     [HasPermission(Permissions.Dashboard.View)]
     public async Task<ActionResult<ApiResponse<DashboardStatsDto>>> GetDashboardStats(CancellationToken cancellationToken)

@@ -4,6 +4,7 @@ using EnterpriseBase.Application.Common.Settings;
 namespace EnterpriseBase.Application.Features.SystemInfo;
 
 public sealed record GetPublicClientInfoQuery : IQuery<PublicClientInfoDto>;
+public sealed record GetServerDetailsQuery : IQuery<PublicClientInfoDto>;
 public sealed record GetDashboardStatsQuery : IQuery<DashboardStatsDto>;
 
 public sealed record PublicClientInfoDto(

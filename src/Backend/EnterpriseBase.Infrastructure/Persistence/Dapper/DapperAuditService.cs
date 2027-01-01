@@ -34,6 +34,16 @@ public interface IDapperAuditService
         object entityId,
         object oldState,
         CancellationToken ct = default);
+
+    Task WriteEventAsync(
+        IDbConnection conn,
+        IDbTransaction? tx,
+        string action,
+        string entityName,
+        object entityId,
+        string? actorName,
+        Dictionary<string, object?>? details = null,
+        CancellationToken ct = default);
 }
 
 /// <summary>
@@ -121,6 +131,23 @@ public sealed class DapperAuditService(
         return InsertLogAsync(conn, tx, "SOFT_DELETE", entityName, entityId, oldMap, newDiff, ["IsDeleted"], ct);
     }
 
+    public Task WriteEventAsync(
+        IDbConnection conn,
+        IDbTransaction? tx,
+        string action,
+        string entityName,
+        object entityId,
+        string? actorName,
+        Dictionary<string, object?>? details = null,
+        CancellationToken ct = default)
+    {
+        if (!clientContext.IsModuleEnabled(ClientModules.AuditTrail))
+            return Task.CompletedTask;
+
+        var safeDetails = details is null ? null : ExtractProperties(details);
+        return InsertLogAsync(conn, tx, action, entityName, entityId, null, safeDetails, null, ct, actorName);
+    }
+
     private async Task InsertLogAsync(
         IDbConnection conn,
         IDbTransaction? tx,
@@ -130,7 +157,8 @@ public sealed class DapperAuditService(
         Dictionary<string, object?>? oldValues,
         Dictionary<string, object?>? newValues,
         List<string>? affectedColumns,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? actorOverride = null)
     {
         const string sql = """
             INSERT INTO AuditLogs
@@ -148,7 +176,7 @@ public sealed class DapperAuditService(
                 Id = Guid.NewGuid(),
                 ClientCode = clientContext.ClientCode,
                 currentUser.UserId,
-                UserName = CurrentActor,
+                UserName = string.IsNullOrWhiteSpace(actorOverride) ? CurrentActor : actorOverride,
                 Action = action,
                 EntityName = entityName,
                 EntityId = entityId.ToString() ?? string.Empty,

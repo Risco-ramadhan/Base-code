@@ -1,13 +1,17 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import api from '@/services/api'
+import axios from 'axios'
+import api, { setAccessToken } from '@/services/api'
 import type { ApiResponse, AuthResponse, CurrentUserSession } from '@/types/api'
 
 export const useAuthStore = defineStore('auth', () => {
-  const accessToken = ref<string | null>(localStorage.getItem('eb_access_token'))
-  const refreshToken = ref<string | null>(localStorage.getItem('eb_refresh_token'))
+  const accessToken = ref<string | null>(null)
   const user = ref<CurrentUserSession | null>(null)
   const initialized = ref(false)
+
+  // Clean up any legacy tokens left in localStorage from older versions
+  localStorage.removeItem('eb_access_token')
+  localStorage.removeItem('eb_refresh_token')
 
   const isAuthenticated = computed(() => Boolean(accessToken.value && user.value))
   const permissions = computed(() => new Set((user.value?.permissions ?? []).map((p) => p.toLowerCase())))
@@ -28,21 +32,27 @@ export const useAuthStore = defineStore('auth', () => {
     })
 
     accessToken.value = data.data.accessToken
-    refreshToken.value = data.data.refreshToken
     user.value = data.data.user
     initialized.value = true
-
-    localStorage.setItem('eb_access_token', data.data.accessToken)
-    localStorage.setItem('eb_refresh_token', data.data.refreshToken)
+    setAccessToken(data.data.accessToken)
     return data.data
   }
 
   const fetchCurrentUser = async () => {
-    if (!accessToken.value) {
-      initialized.value = true
-      return null
-    }
     try {
+      if (!accessToken.value) {
+        // Attempt silent session restoration via HttpOnly refresh cookie
+        const refreshRes = await axios.post<ApiResponse<AuthResponse>>(
+          '/api/v1/auth/refresh',
+          {},
+          { withCredentials: true },
+        )
+        accessToken.value = refreshRes.data.data.accessToken
+        user.value = refreshRes.data.data.user
+        setAccessToken(refreshRes.data.data.accessToken)
+        return refreshRes.data.data.user
+      }
+
       const { data } = await api.get<ApiResponse<CurrentUserSession>>('/auth/me')
       user.value = data.data
       return data.data
@@ -68,15 +78,14 @@ export const useAuthStore = defineStore('auth', () => {
 
   const clearSession = () => {
     accessToken.value = null
-    refreshToken.value = null
     user.value = null
+    setAccessToken(null)
     localStorage.removeItem('eb_access_token')
     localStorage.removeItem('eb_refresh_token')
   }
 
   return {
     accessToken,
-    refreshToken,
     user,
     initialized,
     isAuthenticated,

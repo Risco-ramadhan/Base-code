@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { useTheme } from 'vuetify'
+import { useTheme, useDisplay } from 'vuetify'
 import { useAuthStore } from '@/stores/auth'
 import { useClientConfigStore } from '@/stores/clientConfig'
 import type { NavigationMenuItem } from '@/types/api'
@@ -9,22 +9,23 @@ import type { NavigationMenuItem } from '@/types/api'
 const router = useRouter()
 const route = useRoute()
 const theme = useTheme()
+const display = useDisplay()
 const authStore = useAuthStore()
 const clientStore = useClientConfigStore()
 
-const drawer = ref(true)
+const drawer = ref(display.lgAndUp.value)
 const rail = ref(false)
 const customizerOpen = ref(false)
 const quickSearchOpen = ref(false)
 const quickSearchQuery = ref('')
 
 const primarySwatches = [
-  { name: 'Materio Purple', hex: '#8C57FF' },
-  { name: 'Emerald', hex: '#10B981' },
-  { name: 'Ocean Blue', hex: '#0EA5E9' },
-  { name: 'Sunset Orange', hex: '#F97316' },
-  { name: 'Crimson', hex: '#EF4444' },
-  { name: 'Indigo', hex: '#4F46E5' },
+  { name: 'Slate Navy', hex: '#1E3A5F' },
+  { name: 'Forest', hex: '#0F766E' },
+  { name: 'Graphite', hex: '#27272A' },
+  { name: 'Royal Blue', hex: '#1D4ED8' },
+  { name: 'Burgundy', hex: '#9F1239' },
+  { name: 'Violet', hex: '#6D28D9' },
 ]
 
 const isDark = computed(() => theme.global.name.value === 'dark')
@@ -103,25 +104,33 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
     v-model="drawer"
     :rail="rail"
     width="264"
-    rail-width="76"
+    rail-width="64"
     color="surface"
-    class="materio-nav-drawer"
+    class="eb-nav-drawer"
   >
     <!-- Brand Header -->
-    <div class="d-flex align-center justify-space-between px-5 py-4" style="min-height: 68px">
-      <div class="d-flex align-center cursor-pointer" @click="router.push('/dashboard')">
-        <div
-          class="d-flex align-center justify-center rounded-lg flex-shrink-0"
-          style="width: 34px; height: 34px; background: linear-gradient(135deg, rgb(var(--v-theme-primary)), rgba(var(--v-theme-primary), 0.65))"
+    <div
+      class="d-flex align-center justify-space-between px-4"
+      style="height: 56px; border-bottom: var(--eb-border)"
+    >
+      <div class="d-flex align-center cursor-pointer overflow-hidden" @click="router.push('/dashboard')">
+        <svg
+          width="26"
+          height="26"
+          viewBox="0 0 28 28"
+          fill="none"
+          class="flex-shrink-0"
+          aria-hidden="true"
         >
-          <v-icon color="white" size="20">mdi-hexagon-multiple</v-icon>
-        </div>
+          <rect width="28" height="28" rx="6" fill="rgb(var(--v-theme-primary))" />
+          <path d="M8 9.5H20M8 14H15.5M8 18.5H18" stroke="white" stroke-width="2" stroke-linecap="round" />
+        </svg>
         <div v-if="!rail" class="ms-3 overflow-hidden">
-          <div class="text-subtitle-1 font-weight-bold text-truncate" style="letter-spacing: 0.4px; line-height: 1.2">
+          <div class="text-body-2 font-weight-semibold text-truncate" style="line-height: 1.2">
             {{ clientStore.branding.logoText }}
           </div>
-          <div class="text-caption text-medium-emphasis text-truncate" style="font-size: 11px">
-            {{ clientStore.clientInfo?.clientCode ?? 'BASE' }}
+          <div class="eb-mono text-medium-emphasis text-truncate" style="font-size: 10px; line-height: 1.2">
+            {{ clientStore.clientInfo?.clientCode ?? 'WORKSPACE' }}
           </div>
         </div>
       </div>
@@ -132,30 +141,29 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
         size="x-small"
         variant="text"
         color="medium-emphasis"
-        @click="rail = !rail"
+        @click="rail = true"
         title="Collapse sidebar"
       >
-        <v-icon size="18">mdi-radiobox-marked</v-icon>
+        <v-icon size="16">mdi-dock-left</v-icon>
       </v-btn>
     </div>
 
     <!-- Dynamic RBAC Menu Tree -->
-    <v-list density="comfortable" nav class="px-0 pt-1">
+    <v-list density="compact" nav class="px-0 py-2">
       <template v-for="section in groupedMenuSections" :key="section.title">
-        <div v-if="!rail" class="materio-nav-section">
-          <span>{{ section.title }}</span>
+        <div v-if="!rail" class="eb-nav-section">
+          {{ section.title }}
         </div>
-        <v-divider v-else class="my-2 mx-4" />
+        <v-divider v-else class="my-2 mx-3" />
 
         <template v-for="item in section.items" :key="item.id">
-          <!-- Parent with children -->
           <v-list-group v-if="item.children && item.children.length > 0" :value="item.code">
             <template #activator="{ props }">
               <v-list-item
                 v-bind="props"
                 :prepend-icon="item.icon || 'mdi-folder-outline'"
                 :title="item.title"
-                class="materio-nav-item"
+                class="eb-nav-item"
               />
             </template>
             <v-list-item
@@ -164,33 +172,28 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
               :to="child.routePath || undefined"
               :prepend-icon="child.icon || 'mdi-circle-small'"
               :title="child.title"
-              class="materio-nav-item ps-8"
+              class="eb-nav-item ps-7"
             >
               <template v-if="child.badgeText && !rail" #append>
-                <v-chip size="x-small" :color="child.badgeColor || 'primary'" variant="tonal" class="font-weight-semibold">
-                  {{ child.badgeText }}
-                </v-chip>
+                <span class="eb-nav-badge">{{ child.badgeText }}</span>
               </template>
             </v-list-item>
           </v-list-group>
 
-          <!-- Leaf navigation item -->
           <v-list-item
             v-else
             :to="item.routePath || undefined"
             :prepend-icon="item.icon || 'mdi-circle-outline'"
             :title="item.title"
-            class="materio-nav-item"
+            class="eb-nav-item"
           >
             <template v-if="item.badgeText && !rail" #append>
-              <v-chip
-                size="x-small"
-                :color="route.path === item.routePath ? 'white' : (item.badgeColor || 'primary')"
-                :variant="route.path === item.routePath ? 'flat' : 'tonal'"
-                class="font-weight-semibold"
+              <span
+                class="eb-nav-badge"
+                :style="route.path === item.routePath ? 'background: rgba(var(--v-theme-primary), 0.14); color: rgb(var(--v-theme-primary))' : ''"
               >
                 {{ item.badgeText }}
-              </v-chip>
+              </span>
             </template>
           </v-list-item>
         </template>
@@ -198,169 +201,158 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
     </v-list>
 
     <template #append>
-      <div v-if="rail" class="d-flex justify-center pa-3">
-        <v-btn icon size="small" variant="tonal" color="primary" @click="rail = false" title="Expand sidebar">
-          <v-icon size="18">mdi-chevron-right</v-icon>
+      <div v-if="rail" class="d-flex justify-center py-3" style="border-top: var(--eb-border)">
+        <v-btn icon size="x-small" variant="text" color="medium-emphasis" @click="rail = false" title="Expand sidebar">
+          <v-icon size="16">mdi-dock-left</v-icon>
         </v-btn>
-      </div>
-      <div v-else class="pa-4">
-        <v-card variant="tonal" color="primary" class="pa-3 rounded-lg">
-          <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-caption font-weight-bold text-uppercase">{{ clientStore.clientInfo?.edition ?? 'Enterprise' }}</span>
-            <v-icon size="16">mdi-database-check-outline</v-icon>
-          </div>
-          <div class="text-caption text-medium-emphasis">
-            Provider: <strong>{{ clientStore.clientInfo?.databaseProvider ?? 'SqlServer' }}</strong>
-          </div>
-        </v-card>
       </div>
     </template>
   </v-navigation-drawer>
 
   <!-- Main Content Shell -->
   <v-main class="bg-background d-flex flex-column">
-    <div class="px-6 pt-4 pb-6 mx-auto w-100 d-flex flex-column flex-grow-1" style="max-width: 1440px">
-      <!-- Floating Materio Top App Bar -->
-      <v-card class="materio-topbar mb-6 px-4 py-2 d-flex align-center justify-space-between">
-        <div class="d-flex align-center ga-2">
-          <v-btn icon variant="text" size="small" class="d-lg-none" @click="drawer = !drawer">
-            <v-icon>mdi-menu</v-icon>
-          </v-btn>
+    <!-- Minimal sticky topbar -->
+    <header class="eb-topbar px-6 d-flex align-center justify-space-between">
+      <div class="d-flex align-center ga-3">
+        <v-btn icon variant="text" size="small" class="d-lg-none" @click="drawer = !drawer">
+          <v-icon size="20">mdi-menu</v-icon>
+        </v-btn>
 
-          <v-btn
-            v-if="clientStore.isFeatureEnabled('EnableQuickSearch', true)"
-            variant="text"
-            color="medium-emphasis"
-            class="text-none px-2"
-            @click="quickSearchOpen = true"
-          >
-            <v-icon start size="20">mdi-magnify</v-icon>
-            <span class="d-none d-sm-inline me-3">Search pages...</span>
-            <v-chip size="x-small" variant="outlined" class="d-none d-sm-inline-flex">Ctrl K</v-chip>
-          </v-btn>
-        </div>
+        <button
+          v-if="clientStore.isFeatureEnabled('EnableQuickSearch', true)"
+          type="button"
+          class="eb-search-trigger d-inline-flex align-center ga-2"
+          @click="quickSearchOpen = true"
+        >
+          <v-icon size="16">mdi-magnify</v-icon>
+          <span class="d-none d-sm-inline me-4">Jump to page...</span>
+          <span class="eb-kbd d-none d-sm-inline">Ctrl K</span>
+        </button>
+      </div>
 
-        <div class="d-flex align-center ga-2">
-          <v-chip
-            size="small"
-            color="primary"
-            variant="tonal"
-            prepend-icon="mdi-office-building-outline"
-            class="d-none d-md-inline-flex font-weight-medium"
-          >
-            {{ clientStore.clientInfo?.clientName ?? 'Client Server' }}
-          </v-chip>
+      <div class="d-flex align-center ga-1">
+        <span class="text-caption text-medium-emphasis d-none d-md-inline me-2">
+          {{ clientStore.clientInfo?.clientName ?? '' }}
+        </span>
 
-          <v-btn icon variant="text" size="small" @click="toggleTheme" :title="isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'">
-            <v-icon>{{ isDark ? 'mdi-weather-sunny' : 'mdi-weather-night' }}</v-icon>
-          </v-btn>
+        <v-divider vertical class="d-none d-md-inline my-4 me-1" />
 
-          <v-menu location="bottom end" offset="10">
-            <template #activator="{ props }">
-              <v-btn v-bind="props" variant="text" class="px-2 text-none" rounded="pill">
-                <v-avatar color="primary" size="34" class="me-2">
-                  <span class="text-caption font-weight-bold text-white">{{ userInitials }}</span>
-                </v-avatar>
-                <div class="text-left d-none d-sm-block me-1">
-                  <div class="text-body-2 font-weight-semibold" style="line-height: 1.2">
-                    {{ authStore.user?.fullName }}
-                  </div>
-                  <div class="text-caption text-medium-emphasis" style="font-size: 11px">
-                    {{ authStore.user?.roles?.[0] ?? 'User' }}
-                  </div>
-                </div>
-                <v-icon size="16">mdi-chevron-down</v-icon>
-              </v-btn>
-            </template>
+        <v-btn
+          icon
+          variant="text"
+          size="small"
+          color="medium-emphasis"
+          @click="toggleTheme"
+          :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
+        >
+          <v-icon size="18">{{ isDark ? 'mdi-weather-sunny' : 'mdi-weather-night' }}</v-icon>
+        </v-btn>
 
-            <v-card width="240" class="materio-card pa-2">
-              <div class="px-3 py-2">
-                <div class="text-subtitle-2 font-weight-bold">{{ authStore.user?.fullName }}</div>
-                <div class="text-caption text-medium-emphasis">{{ authStore.user?.email }}</div>
+        <v-btn
+          v-if="clientStore.isFeatureEnabled('EnableThemeCustomizer', true)"
+          icon
+          variant="text"
+          size="small"
+          color="medium-emphasis"
+          @click="customizerOpen = true"
+          title="Appearance"
+        >
+          <v-icon size="18">mdi-tune-variant</v-icon>
+        </v-btn>
+
+        <v-menu location="bottom end" offset="8">
+          <template #activator="{ props }">
+            <v-btn v-bind="props" variant="text" class="px-2 ms-1" height="36">
+              <v-avatar color="primary" size="26" class="me-2" rounded="md">
+                <span class="text-caption font-weight-semibold" style="font-size: 11px">{{ userInitials }}</span>
+              </v-avatar>
+              <span class="text-body-2 font-weight-medium d-none d-sm-inline me-1">
+                {{ authStore.user?.fullName }}
+              </span>
+              <v-icon size="15" color="medium-emphasis">mdi-chevron-down</v-icon>
+            </v-btn>
+          </template>
+
+          <v-card width="232" class="eb-surface pa-2">
+            <div class="px-3 py-2">
+              <div class="text-body-2 font-weight-semibold">{{ authStore.user?.fullName }}</div>
+              <div class="text-caption text-medium-emphasis">{{ authStore.user?.email }}</div>
+              <div class="text-caption text-medium-emphasis mt-1" style="font-size: 11px">
+                {{ authStore.user?.roles?.[0] ?? 'User' }}
               </div>
+            </div>
+            <v-divider class="my-1" />
+            <v-list density="compact" nav class="pa-0">
+              <v-list-item prepend-icon="mdi-view-dashboard-outline" title="Dashboard" to="/dashboard" rounded="md" />
+              <v-list-item
+                v-if="authStore.hasPermission('System.ClientConfig.View')"
+                prepend-icon="mdi-tune"
+                title="System Profile"
+                to="/client-profile"
+                rounded="md"
+              />
               <v-divider class="my-1" />
-              <v-list density="compact" nav>
-                <v-list-item prepend-icon="mdi-view-dashboard-outline" title="Dashboard" to="/dashboard" />
-                <v-list-item
-                  v-if="authStore.hasPermission('System.ClientConfig.View')"
-                  prepend-icon="mdi-server-security"
-                  title="Client Server Setup"
-                  to="/client-profile"
-                />
-                <v-divider class="my-1" />
-                <v-list-item prepend-icon="mdi-logout" title="Sign Out" base-color="error" @click="handleLogout" />
-              </v-list>
-            </v-card>
-          </v-menu>
-        </div>
-      </v-card>
+              <v-list-item prepend-icon="mdi-logout" title="Sign out" base-color="error" rounded="md" @click="handleLogout" />
+            </v-list>
+          </v-card>
+        </v-menu>
+      </div>
+    </header>
 
-      <!-- Active Route View -->
+    <!-- Active Route View -->
+    <div class="px-6 py-6 mx-auto w-100 d-flex flex-column flex-grow-1" style="max-width: 1380px">
       <div class="flex-grow-1">
         <router-view />
       </div>
 
-      <!-- Footer -->
-      <footer class="materio-footer d-flex flex-wrap align-center justify-space-between ga-2 mt-8 pt-4 text-caption text-medium-emphasis">
+      <footer class="materio-footer d-flex flex-wrap align-center justify-space-between ga-2 mt-10 pt-4 text-caption text-medium-emphasis">
         <div>{{ clientStore.branding.footerCopyright }}</div>
-        <div class="d-flex flex-wrap align-center ga-4">
-          <span>Client: <strong>{{ clientStore.clientInfo?.clientCode ?? 'BASE' }}</strong></span>
-          <span>Environment: <strong>{{ clientStore.clientInfo?.environmentLabel ?? 'Production' }}</strong></span>
-          <span>Engine: <strong>Dapper • .NET 10 + Vue 3</strong></span>
+        <div class="d-flex align-center ga-3">
+          <span class="eb-mono">{{ clientStore.clientInfo?.clientCode ?? 'WORKSPACE' }}</span>
+          <span>·</span>
+          <span>{{ clientStore.clientInfo?.environmentLabel ?? 'Production' }}</span>
         </div>
       </footer>
     </div>
   </v-main>
 
-  <!-- Materio Floating Theme Customizer Trigger -->
-  <v-btn
-    v-if="clientStore.isFeatureEnabled('EnableThemeCustomizer', true)"
-    color="primary"
-    icon
-    size="42"
-    class="materio-customizer-fab"
-    @click="customizerOpen = true"
-    title="Materio Theme Customizer"
-  >
-    <v-icon>mdi-cog-outline</v-icon>
-  </v-btn>
-
-  <!-- Materio Theme Customizer Drawer -->
-  <v-navigation-drawer v-model="customizerOpen" location="right" temporary width="340" color="surface">
+  <!-- Appearance Drawer (opened from topbar button, no floating FAB) -->
+  <v-navigation-drawer v-model="customizerOpen" location="right" temporary width="320" color="surface">
     <div class="pa-5">
       <div class="d-flex align-center justify-space-between mb-1">
         <div>
-          <div class="text-subtitle-1 font-weight-bold">Theme Customizer</div>
-          <div class="text-caption text-medium-emphasis">Customize & preview Materio UI live</div>
+          <div class="text-subtitle-2 font-weight-semibold">Appearance</div>
+          <div class="text-caption text-medium-emphasis">Preview workspace colors &amp; surface</div>
         </div>
-        <v-btn icon variant="text" size="small" @click="customizerOpen = false">
-          <v-icon>mdi-close</v-icon>
+        <v-btn icon variant="text" size="x-small" @click="customizerOpen = false">
+          <v-icon size="18">mdi-close</v-icon>
         </v-btn>
       </div>
 
       <v-divider class="my-4" />
 
-      <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis mb-3">Primary Color</div>
+      <div class="text-caption font-weight-semibold text-medium-emphasis mb-2">Accent Color</div>
       <div class="d-flex flex-wrap ga-2 mb-5">
         <v-btn
           v-for="swatch in primarySwatches"
           :key="swatch.hex"
           icon
-          size="36"
+          size="32"
+          rounded="md"
           :style="{ backgroundColor: swatch.hex }"
-          :variant="clientStore.activePrimaryColor === swatch.hex ? 'elevated' : 'flat'"
           @click="clientStore.setPrimaryColor(swatch.hex)"
           :title="swatch.name"
         >
-          <v-icon v-if="clientStore.activePrimaryColor === swatch.hex" color="white" size="18">mdi-check</v-icon>
+          <v-icon v-if="clientStore.activePrimaryColor === swatch.hex" color="white" size="16">mdi-check</v-icon>
         </v-btn>
       </div>
 
-      <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis mb-3">Theme Mode</div>
+      <div class="text-caption font-weight-semibold text-medium-emphasis mb-2">Theme Mode</div>
       <v-btn-toggle
         :model-value="isDark ? 'dark' : 'light'"
         mandatory
         divided
+        density="compact"
         variant="outlined"
         color="primary"
         class="w-100 mb-5"
@@ -370,29 +362,45 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
         <v-btn value="dark" class="flex-grow-1" prepend-icon="mdi-weather-night">Dark</v-btn>
       </v-btn-toggle>
 
-      <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis mb-3">Card Skin</div>
+      <div class="text-caption font-weight-semibold text-medium-emphasis mb-2">Surface Style</div>
       <v-btn-toggle
         :model-value="clientStore.skin"
         mandatory
         divided
+        density="compact"
+        variant="outlined"
+        color="primary"
+        class="w-100 mb-5"
+        @update:model-value="(val) => clientStore.setSkin(val as 'default' | 'bordered')"
+      >
+        <v-btn value="bordered" class="flex-grow-1">Flat Bordered</v-btn>
+        <v-btn value="default" class="flex-grow-1">Subtle Lift</v-btn>
+      </v-btn-toggle>
+
+      <div class="text-caption font-weight-semibold text-medium-emphasis mb-2">Table Density</div>
+      <v-btn-toggle
+        :model-value="clientStore.density"
+        mandatory
+        divided
+        density="compact"
         variant="outlined"
         color="primary"
         class="w-100 mb-6"
-        @update:model-value="(val) => clientStore.setSkin(val as 'default' | 'bordered')"
+        @update:model-value="(val) => clientStore.setDensity(val as 'comfortable' | 'compact')"
       >
-        <v-btn value="default" class="flex-grow-1">Default Shadow</v-btn>
-        <v-btn value="bordered" class="flex-grow-1">Bordered</v-btn>
+        <v-btn value="comfortable" class="flex-grow-1">Comfortable</v-btn>
+        <v-btn value="compact" class="flex-grow-1">Compact</v-btn>
       </v-btn-toggle>
 
-      <v-btn block variant="tonal" color="secondary" prepend-icon="mdi-restore" @click="clientStore.resetBrandingOverrides">
-        Reset to Client Default
+      <v-btn block variant="outlined" color="secondary" size="small" prepend-icon="mdi-restore" @click="clientStore.resetBrandingOverrides">
+        Reset to default
       </v-btn>
     </div>
   </v-navigation-drawer>
 
   <!-- Quick Search Command Palette (Ctrl + K) -->
-  <v-dialog v-model="quickSearchOpen" max-width="520">
-    <v-card class="materio-card pa-4">
+  <v-dialog v-model="quickSearchOpen" max-width="480">
+    <v-card class="eb-surface pa-3">
       <v-text-field
         v-model="quickSearchQuery"
         prepend-inner-icon="mdi-magnify"
@@ -400,20 +408,20 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
         autofocus
         hide-details
         clearable
-        class="mb-3"
+        class="mb-2"
       />
-      <v-list density="compact" nav>
+      <v-list density="compact" nav class="pa-0">
         <v-list-item
           v-for="item in flatSearchableMenus"
           :key="item.id"
           :prepend-icon="item.icon || 'mdi-arrow-right'"
           :title="item.title"
           :subtitle="item.routePath || ''"
-          rounded="lg"
+          rounded="md"
           @click="navigateQuickSearch(item.routePath)"
         />
         <div v-if="flatSearchableMenus.length === 0" class="text-center py-6 text-medium-emphasis text-body-2">
-          No matching pages available for your permissions.
+          No matching pages available.
         </div>
       </v-list>
     </v-card>

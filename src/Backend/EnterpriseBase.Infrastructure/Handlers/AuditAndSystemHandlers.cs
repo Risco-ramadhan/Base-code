@@ -16,6 +16,7 @@ public sealed class AuditAndSystemHandlers(
     ActiveClientCustomizations activeCustomizations) :
     IQueryHandler<GetAuditLogsQuery, PagedResponse<AuditLogItemDto>>,
     IQueryHandler<GetPublicClientInfoQuery, PublicClientInfoDto>,
+    IQueryHandler<GetServerDetailsQuery, PublicClientInfoDto>,
     IQueryHandler<GetDashboardStatsQuery, DashboardStatsDto>
 {
     public async Task<PagedResponse<AuditLogItemDto>> HandleAsync(GetAuditLogsQuery query, CancellationToken cancellationToken = default)
@@ -75,6 +76,22 @@ public sealed class AuditAndSystemHandlers(
     }
 
     public Task<PublicClientInfoDto> HandleAsync(GetPublicClientInfoQuery query, CancellationToken cancellationToken = default)
+    {
+        var cfg = clientContext.Config;
+        return Task.FromResult(new PublicClientInfoDto(
+            cfg.ClientId,
+            cfg.ClientCode,
+            cfg.ClientName,
+            cfg.Edition,
+            cfg.EnvironmentLabel,
+            string.Empty,
+            cfg.Branding,
+            cfg.Modules,
+            cfg.FeatureFlags,
+            []));
+    }
+
+    public Task<PublicClientInfoDto> HandleAsync(GetServerDetailsQuery query, CancellationToken cancellationToken = default)
     {
         var cfg = clientContext.Config;
         return Task.FromResult(new PublicClientInfoDto(

@@ -73,6 +73,7 @@ public static class DependencyInjection
         services.AddScoped<AuditAndSystemHandlers>();
         services.AddScoped<IQueryHandler<GetAuditLogsQuery, PagedResponse<AuditLogItemDto>>>(sp => sp.GetRequiredService<AuditAndSystemHandlers>());
         services.AddScoped<IQueryHandler<GetPublicClientInfoQuery, PublicClientInfoDto>>(sp => sp.GetRequiredService<AuditAndSystemHandlers>());
+        services.AddScoped<IQueryHandler<GetServerDetailsQuery, PublicClientInfoDto>>(sp => sp.GetRequiredService<AuditAndSystemHandlers>());
         services.AddScoped<IQueryHandler<GetDashboardStatsQuery, DashboardStatsDto>>(sp => sp.GetRequiredService<AuditAndSystemHandlers>());
 
         services.AddScoped<ApprovalHandlers>();
